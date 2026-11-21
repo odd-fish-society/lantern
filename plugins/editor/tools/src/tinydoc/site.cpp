@@ -419,11 +419,11 @@ namespace tinydoc {
 			fs::copy_file(shell / file, out / file, fs::copy_options::overwrite_existing, ec);
 		fs::create_directories(out / "fonts", ec);
 		const fs::path fonts = root / "plugins/engine/engine/content/fonts";
-		for (const char* font : { "labrada/Labrada-Regular.ttf", "labrada/Labrada-Medium.ttf", "labrada/Labrada-SemiBold.ttf",
-				 "labrada/LICENSE.txt", "adwaita/AdwaitaMono-Regular.ttf" })
+		for (const char* font : { "jetbrains/JetBrainsMono-Regular.ttf", "jetbrains/JetBrainsMono-Medium.ttf",
+				 "jetbrains/JetBrainsMono-SemiBold.ttf", "jetbrains/LICENSE.txt" })
 		{
 			const fs::path from = fonts / font;
-			const fs::path to = out / "fonts" / (std::string(font).ends_with("LICENSE.txt") ? std::string("Labrada-LICENSE.txt") : from.filename().string());
+			const fs::path to = out / "fonts" / (std::string(font).ends_with("LICENSE.txt") ? std::string("JetBrainsMono-LICENSE.txt") : from.filename().string());
 			fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
 		}
 

@@ -1007,6 +1007,25 @@ namespace assetio::doc {
 		return kind + "/" + name + ".html";
 	}
 
+	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view intro)
+	{
+		std::string md = "# TinyEngine documentation\n\n" + std::string(intro) + "\n\n";
+		for (const Section& section : sections)
+		{
+			const std::vector<const Entry*> pages = SectionPages(db, section.Id);
+			if (pages.empty())
+				continue;
+			md += "## " + section.Title + "\n\n";
+			for (const Entry* page : pages)
+				md += "- [[" + page->Id + "]]" + (page->Brief.empty() ? "" : " - " + page->Brief) + "\n";
+			md += "\n";
+		}
+		md += "## Reference\n\n";
+		for (const IndexPage& page : IndexPages())
+			md += "- [[" + page.Id + "]]\n";
+		return md;
+	}
+
 	std::vector<const Entry*> SectionPages(const Database& db, std::string_view sectionId)
 	{
 		std::vector<const Entry*> out;

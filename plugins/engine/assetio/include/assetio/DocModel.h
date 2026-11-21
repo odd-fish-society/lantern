@@ -159,6 +159,8 @@ namespace assetio::doc {
 	// `type:Foo` -> "type/Foo.html", `page:a/b` -> "manual/a/b.html",
 	// `index:cvars` -> "index/cvars.html", "home" -> "index.html".
 	std::string SitePath(std::string_view id);
+	// The home page: `intro`, then each section's pages, then the indexes.
+	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view intro);
 	// The manual's pages of a section, in their order.
 	std::vector<const Entry*> SectionPages(const Database& db, std::string_view sectionId);
 

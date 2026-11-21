@@ -74,6 +74,34 @@ namespace TinyEngine::doc_tests {
 		CHECK(assetio::doc::LeakMarkers("\xC2\xA7" "1.2 says so").size() == 1);
 		CHECK(assetio::doc::LeakMarkers("A position in metres, version 2.11.").empty());
 		CHECK(assetio::doc::LeakMarkers("PLAN the route; Map 2.5").empty());
+		CHECK(assetio::doc::LeakMarkers("#define TE_SUN_SHADOW_PLANE_MIN 0.2").empty());
+		CHECK(assetio::doc::LeakMarkers("See PIE_PLAN.md.").size() == 1);
+	}
+
+	TEST_CASE("docs: the reference scan finds pointers out of the repository; Kiln spec references resolve")
+	{
+		CHECK(assetio::doc::ReferenceMarkers("// the rule in AGENTS.md").size() == 1);
+		CHECK(assetio::doc::ReferenceMarkers("// see plans/INDEX.md").size() == 1);
+		CHECK(assetio::doc::ReferenceMarkers("// (RENDER_SCENE_PLAN \xC2\xA7" "1.4)").size() == 2);
+		CHECK(assetio::doc::ReferenceMarkers("// layering disabled: inert (spec \xC2\xA7" "7.3)").empty());
+		CHECK(assetio::doc::ReferenceMarkers("// the batch plans/flushes: no path").size() == 1);
+		CHECK(assetio::doc::ReferenceMarkers("// the shadow plans/ of a light").size() == 1);
+		CHECK(assetio::doc::ReferenceMarkers("// the subplans/ list").empty());
+		CHECK(assetio::doc::ReferenceMarkers("// the toolchain fingerprint (KILN-fixes F10)").size() == 1);
+		CHECK(assetio::doc::ReferenceMarkers("int x = 0; // a plain note").empty());
+
+		const std::string spec = "# Title\n\n## 0. Global\n### 2.1 File hash cache\n## 7a. Self-hosting\n### 7a.1 `c_library` rule\n## Notes\n";
+		const std::vector<std::string> ids = assetio::doc::SpecSections(spec);
+		REQUIRE(ids.size() == 4);
+		CHECK(ids[0] == "0");
+		CHECK(ids[1] == "2.1");
+		CHECK(ids[2] == "7a");
+		CHECK(ids[3] == "7a.1");
+		const std::vector<std::string> refs = assetio::doc::SpecReferences("v4 (spec \xC2\xA7" "7a.1); default (spec \xC2\xA7" "0). Then spec \xC2\xA7" " 2.1.");
+		REQUIRE(refs.size() == 3);
+		CHECK(refs[0] == "7a.1");
+		CHECK(refs[1] == "0");
+		CHECK(refs[2] == "2.1");
 	}
 
 	TEST_CASE("docs: entries round-trip through docs.json; a database merges fragments by id")

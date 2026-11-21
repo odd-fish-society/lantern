@@ -96,6 +96,19 @@ namespace assetio::doc {
 	// id); the matches.
 	std::vector<std::string> LeakMarkers(std::string_view text);
 
+	// The markers no tracked file may carry: a pointer at material that is not
+	// in the repository (`tinydoc check`'s reference scan). LeakMarkers' list
+	// plus the local agent notes' file name and the planning folder's path; a
+	// section sign right after "spec " is a reference to Kiln's own spec and is
+	// checked by SpecReferences instead.
+	std::vector<std::string> ReferenceMarkers(std::string_view line);
+
+	// Kiln's spec section ids ("0", "7a", "7a.1") from its numbered headings.
+	std::vector<std::string> SpecSections(std::string_view markdown);
+
+	// The section ids a text cites as `spec §n`, in order.
+	std::vector<std::string> SpecReferences(std::string_view text);
+
 	std::string WriteEntriesJson(const std::vector<Entry>& entries);
 	bool ReadEntriesJson(std::string_view json, std::vector<Entry>& out, std::string& error);
 

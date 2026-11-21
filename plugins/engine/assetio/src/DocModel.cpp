@@ -138,7 +138,18 @@ namespace assetio::doc {
 			if (text.find(marker) != std::string_view::npos)
 				found.emplace_back(marker);
 		};
-		has("_PLAN");
+		// A plan name is an upper-case word ending in `_PLAN` (with or without
+		// `.md`); an identifier that only contains it (TE_SUN_SHADOW_PLANE) is not one.
+		for (size_t at = text.find("_PLAN"); at != std::string_view::npos; at = text.find("_PLAN", at + 1))
+		{
+			const size_t after = at + 5;
+			const bool word = after >= text.size() || !(std::isalnum((unsigned char)text[after]) || text[after] == '_');
+			if (word && at > 0 && (std::isupper((unsigned char)text[at - 1]) || std::isdigit((unsigned char)text[at - 1])))
+			{
+				found.emplace_back("_PLAN");
+				break;
+			}
+		}
 		has("FOUND_BUGS");
 		has("\xC2\xA7"); // §
 		has("X" "HOOK"); // the temporary-hook marker (split: the repo grep for it must stay empty)
@@ -163,6 +174,93 @@ namespace assetio::doc {
 			}
 		}
 		return found;
+	}
+
+	namespace
+	{
+		const std::string_view kSection = "\xC2\xA7"; // §
+		const std::string_view kSpecRef = "spec \xC2\xA7";
+
+		// The section id right after a `§` at `at` (spaces skipped), "" if none.
+		std::string SectionIdAt(std::string_view text, size_t at)
+		{
+			size_t i = at + kSection.size();
+			while (i < text.size() && text[i] == ' ')
+				i++;
+			const size_t start = i;
+			while (i < text.size() && (std::isalnum((unsigned char)text[i]) || text[i] == '.'))
+				i++;
+			std::string id(text.substr(start, i - start));
+			while (!id.empty() && id.back() == '.')
+				id.pop_back();
+			return id.empty() || !std::isdigit((unsigned char)id[0]) ? std::string() : id;
+		}
+	}
+
+	std::vector<std::string> ReferenceMarkers(std::string_view line)
+	{
+		// Kiln's `spec §n` references are blanked out before the check.
+		std::string text(line);
+		for (size_t at = text.find(kSpecRef); at != std::string::npos; at = text.find(kSpecRef, at + 1))
+			text.replace(at + 5, kSection.size(), "S");
+		std::vector<std::string> found = LeakMarkers(text);
+		if (text.find("AGENTS.md") != std::string::npos)
+			found.emplace_back("AGENTS.md");
+		// Kiln's planning records, which left the repository with the plans.
+		for (const char* doc : { "KILN-fixes", "KILN-battle-plan", "KILN-migration-plugin-roots", "KILN-rename-bootstrap-chain" })
+			if (text.find(doc) != std::string::npos)
+				found.emplace_back(doc);
+		for (size_t at = text.find("plans/"); at != std::string::npos; at = text.find("plans/", at + 1))
+		{
+			if (at == 0 || !(std::isalnum((unsigned char)text[at - 1]) || text[at - 1] == '_'))
+			{
+				found.emplace_back("plans/");
+				break;
+			}
+		}
+		return found;
+	}
+
+	std::vector<std::string> SpecSections(std::string_view markdown)
+	{
+		std::vector<std::string> ids;
+		size_t pos = 0;
+		while (pos < markdown.size())
+		{
+			size_t end = markdown.find('\n', pos);
+			if (end == std::string_view::npos)
+				end = markdown.size();
+			std::string_view line = markdown.substr(pos, end - pos);
+			pos = end + 1;
+			size_t i = 0;
+			while (i < line.size() && line[i] == '#')
+				i++;
+			if (i < 2 || i >= line.size() || line[i] != ' ')
+				continue;
+			while (i < line.size() && line[i] == ' ')
+				i++;
+			const size_t start = i;
+			while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '.'))
+				i++;
+			std::string id(line.substr(start, i - start));
+			while (!id.empty() && id.back() == '.')
+				id.pop_back();
+			if (!id.empty() && std::isdigit((unsigned char)id[0]) && i < line.size() && line[i] == ' ')
+				ids.push_back(id);
+		}
+		return ids;
+	}
+
+	std::vector<std::string> SpecReferences(std::string_view text)
+	{
+		std::vector<std::string> refs;
+		for (size_t at = text.find(kSpecRef); at != std::string_view::npos; at = text.find(kSpecRef, at + 1))
+		{
+			std::string id = SectionIdAt(text, at + 5);
+			if (!id.empty())
+				refs.push_back(std::move(id));
+		}
+		return refs;
 	}
 
 	namespace

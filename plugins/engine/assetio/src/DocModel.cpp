@@ -2,6 +2,7 @@
 #include "assetio/AssetID.h"
 #include "assetio/TinyAssetFormat.h"
 #include "assetio/TinyAssetIO.h"
+#include "assetio/ScriptDialect.h"
 
 #include "rapidjson/document.h"
 #include "rapidjson/prettywriter.h"
@@ -426,6 +427,155 @@ namespace assetio::doc {
 		return ReadDatabaseJson(std::string_view((const char*)json.data(), json.size()), out, error);
 	}
 
+	std::vector<Entry> ScriptClassEntries(const std::string& path, const std::string& source, const std::string& plugin)
+	{
+		std::vector<Entry> out;
+		std::vector<std::string> lines;
+		{
+			size_t at = 0;
+			while (at <= source.size())
+			{
+				const size_t nl = source.find('\n', at);
+				lines.push_back(source.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+				if (nl == std::string::npos)
+					break;
+				at = nl + 1;
+			}
+		}
+		std::string className;
+		int depth = 0; // brace depth inside the class body
+		auto stripComment = [](std::string_view t) {
+			bool inString = false;
+			char quote = 0;
+			for (size_t i = 0; i + 1 < t.size(); i++)
+			{
+				const char c = t[i];
+				if (inString)
+				{
+					if (c == '\\')
+						i++;
+					else if (c == quote)
+						inString = false;
+					continue;
+				}
+				if (c == '"' || c == '\'')
+				{
+					inString = true;
+					quote = c;
+				}
+				else if (c == '/' && t[i + 1] == '/')
+					return TrimView(t.substr(0, i));
+			}
+			return TrimView(t);
+		};
+		auto add = [&](size_t index, std::string id, std::string kind, std::string name) -> Entry& {
+			Entry e;
+			e.Id = std::move(id);
+			e.Kind = std::move(kind);
+			e.Name = std::move(name);
+			const Comment c = ParseComment(UserDocLines(lines, index));
+			e.Brief = c.Brief;
+			e.Body = c.Body;
+			e.SeeAlso = c.SeeAlso;
+			e.Deprecated = c.Deprecated;
+			e.Source = path + ":" + std::to_string(index + 1);
+			e.Plugin = plugin;
+			out.push_back(std::move(e));
+			return out.back();
+		};
+		for (size_t i = 0; i < lines.size(); i++)
+		{
+			const std::string_view t = stripComment(lines[i]);
+			if (t.empty())
+				continue;
+			if (className.empty())
+			{
+				if (t.rfind("class ", 0) == 0)
+				{
+					std::string_view rest = TrimView(t.substr(6));
+					size_t end = 0;
+					while (end < rest.size() && (std::isalnum((unsigned char)rest[end]) || rest[end] == '_'))
+						end++;
+					className = std::string(rest.substr(0, end));
+					add(i, "class:" + className, "class", className).Signature = "class " + className;
+					depth = t.find('{') != std::string_view::npos ? 1 : 0;
+				}
+				continue;
+			}
+			// Members sit at depth 1 (a method's body is deeper).
+			const int before = depth;
+			for (char c : t)
+				depth += c == '{' ? 1 : c == '}' ? -1 : 0;
+			if (before == 0 && depth == 1)
+				continue; // the class's opening brace on its own line
+			if (before != 1)
+			{
+				if (depth <= 0)
+					break;
+				continue;
+			}
+			std::string_view decl = t;
+			std::vector<std::string> attrs;
+			while (!decl.empty() && decl.front() == '@')
+			{
+				size_t end = 1;
+				while (end < decl.size() && (std::isalnum((unsigned char)decl[end]) || decl[end] == '_'))
+					end++;
+				attrs.emplace_back(decl.substr(1, end - 1));
+				decl = TrimView(decl.substr(end));
+			}
+			auto identAt = [](std::string_view s) {
+				size_t end = 0;
+				while (end < s.size() && (std::isalnum((unsigned char)s[end]) || s[end] == '_'))
+					end++;
+				return std::string(s.substr(0, end));
+			};
+			if (decl.rfind("static ", 0) == 0)
+				continue;
+			if (decl.rfind("signal ", 0) == 0)
+			{
+				const std::string name = identAt(TrimView(decl.substr(7)));
+				if (!name.empty())
+					add(i, "signal:" + className + "." + name, "signal", className + "." + name).Signature = std::string(decl);
+				continue;
+			}
+			if (decl.rfind("function ", 0) == 0)
+			{
+				const std::string name = identAt(TrimView(decl.substr(9)));
+				if (!name.empty() && !IsScriptHookName(name))
+				{
+					std::string sig(TrimView(decl.substr(9)));
+					if (const size_t brace = sig.rfind('{'); brace != std::string::npos)
+						sig = std::string(TrimView(std::string_view(sig).substr(0, brace)));
+					add(i, "method:" + className + "." + name, "method", className + "." + name).Signature = className + ":" + sig;
+				}
+				continue;
+			}
+			// A field: `Name: Type = default` (an @export one is a property).
+			const std::string name = identAt(decl);
+			if (name.empty() || name.size() == decl.size() || decl[name.size()] != ':')
+				continue;
+			std::string_view rest = TrimView(decl.substr(name.size() + 1));
+			std::string type(rest), value;
+			if (const size_t eq = rest.find('='); eq != std::string_view::npos)
+			{
+				type = std::string(TrimView(rest.substr(0, eq)));
+				value = std::string(TrimView(rest.substr(eq + 1)));
+			}
+			Entry& e = add(i, "field:" + className + "." + name, "field", className + "." + name);
+			e.Type = type;
+			e.Default = value;
+			for (const std::string& a : attrs)
+			{
+				if (a == "export")
+					e.Flags.push_back("Export");
+				else if (a == "replicated")
+					e.Flags.push_back("Replicated");
+			}
+		}
+		return out;
+	}
+
 	void Database::Add(std::vector<Entry> entries)
 	{
 		for (Entry& e : entries)
@@ -805,11 +955,15 @@ namespace assetio::doc {
 		if (e.Kind == "type" || e.Kind == "enum" || e.Kind == "class" || e.Kind == "scripttype")
 		{
 			const std::vector<const Entry*> children = db.Children(e.Name);
-			std::vector<const Entry*> props, functions, values, signals;
+			std::vector<const Entry*> props, state, functions, values, signals;
 			for (const Entry* c : children)
 			{
-				if (c->Kind == "member" || c->Kind == "field")
+				// A script class's plain fields are its own state: listed
+				// only when documented, after the @export properties.
+				if (c->Kind == "member" || (c->Kind == "field" && HasFlag(*c, "Export")))
 					props.push_back(c);
+				else if (c->Kind == "field" && !c->Brief.empty())
+					state.push_back(c);
 				else if (c->Kind == "script" || c->Kind == "method")
 					functions.push_back(c);
 				else if (c->Kind == "enumerator")
@@ -825,11 +979,18 @@ namespace assetio::doc {
 						+ Cell(c->Brief) + " |\n";
 				md += "\n";
 			}
+			if (!state.empty())
+			{
+				md += "## Fields\n\n| Name | Type | Description |\n|---|---|---|\n";
+				for (const Entry* c : state)
+					md += "| [[" + c->Id + "|" + DisplayName(*c) + "]] | " + Code(TypeLabel(c->Type)) + " | " + Cell(c->Brief) + " |\n";
+				md += "\n";
+			}
 			if (!functions.empty())
 			{
 				md += "## Functions\n\n| Name | Description |\n|---|---|\n";
 				for (const Entry* c : functions)
-					md += "| [[" + c->Id + "|" + DisplayName(*c) + "]] | " + Cell(c->Brief) + " |\n";
+					md += "| [[" + c->Id + "|" + ShortName(c->Name) + "]] | " + Cell(c->Brief) + " |\n";
 				md += "\n";
 			}
 			if (!signals.empty())
@@ -869,9 +1030,9 @@ namespace assetio::doc {
 		return md;
 	}
 
-	const std::vector<IndexPage>& IndexPages()
+	std::span<const IndexPage> IndexPages()
 	{
-		static const std::vector<IndexPage> kPages = {
+		static constexpr IndexPage kPages[] = {
 			{ "index:components", "Components" },
 			{ "index:script", "Script API" },
 			{ "index:classes", "Script classes" },
@@ -898,7 +1059,7 @@ namespace assetio::doc {
 					rows.push_back(&e);
 			std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return DisplayName(*a) < DisplayName(*b); });
 		};
-		std::string md = "# " + page->Title + "\n\n";
+		std::string md = "# " + std::string(page->Title) + "\n\n";
 		auto table = [&](const std::string& heading) {
 			if (!heading.empty())
 				md += "## " + heading + "\n\n";
@@ -1022,7 +1183,7 @@ namespace assetio::doc {
 		}
 		md += "## Reference\n\n";
 		for (const IndexPage& page : IndexPages())
-			md += "- [[" + page.Id + "]]\n";
+			md += "- [[" + std::string(page.Id) + "]]\n";
 		return md;
 	}
 

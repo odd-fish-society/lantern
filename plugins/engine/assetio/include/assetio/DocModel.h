@@ -9,6 +9,7 @@
 // `cvar:r.exposure.ev100`, `cmd:net.stats`, `shortcut:Edit.Undo`).
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -98,6 +99,14 @@ namespace assetio::doc {
 	std::string WriteEntriesJson(const std::vector<Entry>& entries);
 	bool ReadEntriesJson(std::string_view json, std::vector<Entry>& out, std::string& error);
 
+	// A cluau script's class as doc entries -
+	// `class:<Name>`, `field:<Name>.<field>` (Flags "Export", "Replicated";
+	// Type and Default from the declaration), `signal:<Name>.<s>` and
+	// `method:<Name>.<m>` (the engine hooks are not entries) - each with the
+	// `///` lines right above its declaration. Empty for a source without a
+	// class. `path` is the entries' Source.
+	std::vector<Entry> ScriptClassEntries(const std::string& path, const std::string& source, const std::string& plugin);
+
 	// The merged entries of several fragments, by id (the first fragment to
 	// define an id wins; Duplicates() lists the ids defined twice).
 	class Database
@@ -149,10 +158,11 @@ namespace assetio::doc {
 	// class, as a linked table (cvars grouped by prefix).
 	struct IndexPage
 	{
-		std::string Id;
-		std::string Title;
+		const char* Id;
+		const char* Title;
 	};
-	const std::vector<IndexPage>& IndexPages();
+	// A constant table (no run-time initialised global: the global-state rule).
+	std::span<const IndexPage> IndexPages();
 	// The Markdown of an index page; empty for an unknown id.
 	std::string IndexMarkdown(std::string_view id, const Database& db);
 	// An id's page in the site (tinydoc render), relative to the site root:

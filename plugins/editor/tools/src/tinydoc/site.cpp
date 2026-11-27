@@ -433,7 +433,15 @@ namespace tinydoc {
 			std::fprintf(stderr, "%s\n", e.c_str());
 		std::printf("tinydoc render: %zu page(s), %zu database(s) -> %s%s\n", pages, databases.size(), out.string().c_str(),
 			site.Errors.empty() ? "" : (" - " + std::to_string(site.Errors.size()) + " dead link(s)").c_str());
-		return site.Errors.empty() ? 0 : 1;
+		if (!site.Errors.empty())
+			return 1;
+		// `--serve [--port N]`: serve what was just rendered.
+		if (std::find(args.begin(), args.end(), "--serve") != args.end())
+		{
+			std::fflush(stdout);
+			return Serve({ "--dir", out.string(), "--port", Arg(args, "--port", "8040") });
+		}
+		return 0;
 	}
 
 	int Serve(const std::vector<std::string>& args)

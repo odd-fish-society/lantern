@@ -1,14 +1,90 @@
 #pragma once
 
-// tinydoc's site: `render` writes the static site from a config's cooked
-// doc databases, `serve` serves it on localhost.
+// A page's Markdown as HTML, for a static site: the parsed document
+// (lantern/Markdown.h) written as the body of a page, its doc links
+// resolved against a database (lantern/DocModel.h) and made relative to
+// the page's folder. A doc link that resolves nowhere is recorded as an
+// error and written as a dead link, so a site build can fail on it.
+//
+// Code blocks are coloured by the caller's highlighter (Lantern has no
+// tokenizers of its own yet); without one, code is escaped text.
 
+#include "lantern/DocModel.h"
+#include "lantern/Markdown.h"
+
+#include <cstdint>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
-namespace tinydoc {
+namespace lantern::html {
 
-	int Render(const std::vector<std::string>& args);
-	int Serve(const std::vector<std::string>& args);
+	// A coloured run of a code line: `Class` is the CSS class of its span
+	// ("tk-keyword"); an empty class leaves the run plain.
+	struct Span
+	{
+		int Start = 0;
+		int Length = 0;
+		std::string_view Class;
+	};
 
-} // namespace tinydoc
+	// Colours one line of a code block, appending its runs in order. `state`
+	// carries a construct across lines (a long comment or string): 0 at a
+	// block's first line, then whatever the previous line returned.
+	using LineHighlighter = std::function<uint32_t(std::string_view line, uint32_t state, std::vector<Span>& spans)>;
+
+	// The highlighter for a fence's info string ("cluau", "luau"); an empty
+	// function leaves the block plain.
+	using HighlighterFor = std::function<LineHighlighter(std::string_view info)>;
+
+	// `&`, `<`, `>` and `"` as entities.
+	std::string Escape(std::string_view text);
+
+	// The path from a page at `sitePath` back to the site root: "../" per
+	// folder ("type/Foo.html" -> "../").
+	std::string RootFor(std::string_view sitePath);
+
+	// Writes the pages of one site. Set the page (`BeginPage`) before
+	// rendering its Markdown; the errors collect across pages.
+	class Renderer
+	{
+	public:
+		explicit Renderer(const doc::Database& db, HighlighterFor highlight = {});
+
+		// The page being rendered: its id (named by its errors), whose site
+		// path places it (its links are relative to its folder).
+		void BeginPage(std::string_view id);
+
+		// Whether a doc link resolves: "home", an index page or an entry.
+		bool Resolves(std::string_view id) const;
+		// The text of a link written without a label: the entry's display
+		// name, an index page's title, "Home"; the id itself when unknown.
+		std::string LabelOf(std::string_view id) const;
+		// The link to an id from the current page.
+		std::string Href(std::string_view id) const;
+
+		std::string Inlines(const std::vector<md::Inline>& inlines);
+		std::string Blocks(const std::vector<md::Block>& blocks, bool tight = false);
+		std::string Code(const md::Block& block);
+		// Parses `markdown` and renders its blocks.
+		std::string Page(std::string_view markdown);
+
+		// The navigation: each section's pages under its title (a section
+		// without pages is left out), then the reference's index pages;
+		// `current` is marked.
+		std::string Sidebar(const std::vector<doc::Section>& sections, std::string_view current) const;
+
+		// "<page>: the link [[id]] names no doc entry", one per dead link,
+		// in the order found (repeats included).
+		const std::vector<std::string>& Errors() const { return m_Errors; }
+
+	private:
+		const doc::Database& m_Db;
+		HighlighterFor m_Highlight;
+		std::vector<std::string> m_Errors;
+		std::string m_CurrentPage;
+		std::string m_Root;
+	};
+
+} // namespace lantern::html

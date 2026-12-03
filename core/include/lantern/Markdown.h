@@ -1,8 +1,8 @@
 #pragma once
 
-// The manual's Markdown, parsed into a document tree
-// that both wisp::DocView (the editor) and tinydoc (the site) render - one
-// parser, so a page never differs between them. Headless and engine-free.
+// Documentation Markdown, parsed into a document tree that every renderer
+// shares (Lantern's HTML renderer, a UI's document view) - one parser, so a
+// page never differs between them. No dependencies.
 //
 // The subset: ATX headings, paragraphs, *emphasis* / _emphasis_,
 // **strong**, `code`, fenced code (``` or ~~~, with an info string), `-` /
@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace wisp::doc {
+namespace lantern::md {
 
 	enum class InlineKind : uint8_t
 	{
@@ -80,4 +80,4 @@ namespace wisp::doc {
 	// A heading's anchor: lower case, runs of other characters as one '-'.
 	std::string Slug(std::string_view text);
 
-} // namespace wisp::doc
+} // namespace lantern::md

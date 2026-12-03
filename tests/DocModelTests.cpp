@@ -1,52 +1,43 @@
-#pragma once
+// The doc model: the comment reader's extraction rules, the entry and
+// database JSON forms, the merged database's lookups and search, and the
+// Markdown of the generated pages.
 
-// The doc model's extraction rules
-// (assetio/DocModel.h) and the entries tinyreflect generated for the engine
-// plugin (its docs.json fragment, read from this binary's own gen folder).
+#include "hamr/test.h"
+#include "lantern/DocModel.h"
 
-#include "assetio/DocModel.h"
-#include "TinyEngine/Console/ConsoleCommandRegistry.h"
-
-#include <doctest/doctest.h>
-
-#include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <unistd.h>
 #include <vector>
 
-namespace TinyEngine::doc_tests {
+namespace lantern_doc_model_tests {
+
+	using namespace lantern;
 
 	TEST_CASE("docs: only the /// lines of a comment block are user doc; // notes never leak")
 	{
 		const std::vector<std::string> lines = {
 			"\tint unrelated;",
-			"\t// ENGINE_PLAN P2.11: the engineering note.",
+			"\t// An engineering note.",
 			"\t/// The user's brief. More text.",
-			"\t// FOUND_BUGS #4: another note, in the middle.",
+			"\t// Another note, in the middle.",
 			"\t///",
 			"\t/// A second paragraph.",
 			"\tTE_PROPERTY(Edit)",
 		};
-		const std::vector<std::string> doc = assetio::doc::UserDocLines(lines, 6);
+		const std::vector<std::string> doc = doc::UserDocLines(lines, 6);
 		REQUIRE(doc.size() == 3);
 		CHECK(doc[0] == "The user's brief. More text.");
 		CHECK(doc[1].empty());
 		CHECK(doc[2] == "A second paragraph.");
-		for (const std::string& line : doc)
-			CHECK(assetio::doc::LeakMarkers(line).empty());
 		// A block of // lines only is no user doc; a code line ends a block.
-		CHECK(assetio::doc::UserDocLines({ "// just a note", "TE_PROPERTY()" }, 1).empty());
-		CHECK(assetio::doc::UserDocLines({ "/// above code", "int x;", "TE_PROPERTY()" }, 2).empty());
+		CHECK(doc::UserDocLines({ "// just a note", "TE_PROPERTY()" }, 1).empty());
+		CHECK(doc::UserDocLines({ "/// above code", "int x;", "TE_PROPERTY()" }, 2).empty());
 		// "////" is a divider, not a doc line.
-		CHECK(assetio::doc::UserDocLines({ "//// banner", "TE_PROPERTY()" }, 1).empty());
+		CHECK(doc::UserDocLines({ "//// banner", "TE_PROPERTY()" }, 1).empty());
 	}
 
 	TEST_CASE("docs: the brief is the first sentence; the body is the rest; tags parse")
 	{
-		const assetio::doc::Comment c = assetio::doc::ParseComment({
+		const doc::Comment c = doc::ParseComment({
 			"Scales the light by 0.5 (e.g. a dim bulb). It falls off",
 			"with distance.",
 			"",
@@ -62,51 +53,23 @@ namespace TinyEngine::doc_tests {
 		REQUIRE(c.SeeAlso.size() == 1);
 		CHECK(c.SeeAlso[0] == "cvar:r.exposure.ev100");
 		CHECK(c.Deprecated == "Use Intensity instead.");
-		CHECK(assetio::doc::ParseComment({ "No full stop here" }).Brief == "No full stop here");
-		CHECK(assetio::doc::ParseComment({}).Empty());
+		CHECK(doc::ParseComment({ "No full stop here" }).Brief == "No full stop here");
+		CHECK(doc::ParseComment({}).Empty());
+		// A bare @deprecated still marks the entry.
+		CHECK(doc::ParseComment({ "Old.", "@deprecated" }).Deprecated == "Deprecated.");
 	}
 
-	TEST_CASE("docs: the leak check finds the engineering markers")
+	TEST_CASE("docs: a sentence ends at punctuation followed by a space or the end")
 	{
-		CHECK(assetio::doc::LeakMarkers("See PHYSICS_PLAN for why.").size() == 1);
-		CHECK(assetio::doc::LeakMarkers("Fixed by FOUND_BUGS #3.").size() == 1);
-		CHECK(assetio::doc::LeakMarkers("Since P2.11, a cvar.").size() == 1);
-		CHECK(assetio::doc::LeakMarkers("\xC2\xA7" "1.2 says so").size() == 1);
-		CHECK(assetio::doc::LeakMarkers("A position in metres, version 2.11.").empty());
-		CHECK(assetio::doc::LeakMarkers("PLAN the route; Map 2.5").empty());
-		CHECK(assetio::doc::LeakMarkers("#define TE_SUN_SHADOW_PLANE_MIN 0.2").empty());
-		CHECK(assetio::doc::LeakMarkers("See PIE_PLAN.md.").size() == 1);
-	}
-
-	TEST_CASE("docs: the reference scan finds pointers out of the repository; Kiln spec references resolve")
-	{
-		CHECK(assetio::doc::ReferenceMarkers("// the rule in AGENTS.md").size() == 1);
-		CHECK(assetio::doc::ReferenceMarkers("// see plans/INDEX.md").size() == 1);
-		CHECK(assetio::doc::ReferenceMarkers("// (RENDER_SCENE_PLAN \xC2\xA7" "1.4)").size() == 2);
-		CHECK(assetio::doc::ReferenceMarkers("// layering disabled: inert (spec \xC2\xA7" "7.3)").empty());
-		CHECK(assetio::doc::ReferenceMarkers("// the batch plans/flushes: no path").size() == 1);
-		CHECK(assetio::doc::ReferenceMarkers("// the shadow plans/ of a light").size() == 1);
-		CHECK(assetio::doc::ReferenceMarkers("// the subplans/ list").empty());
-		CHECK(assetio::doc::ReferenceMarkers("// the toolchain fingerprint (KILN-fixes F10)").size() == 1);
-		CHECK(assetio::doc::ReferenceMarkers("int x = 0; // a plain note").empty());
-
-		const std::string spec = "# Title\n\n## 0. Global\n### 2.1 File hash cache\n## 7a. Self-hosting\n### 7a.1 `c_library` rule\n## Notes\n";
-		const std::vector<std::string> ids = assetio::doc::SpecSections(spec);
-		REQUIRE(ids.size() == 4);
-		CHECK(ids[0] == "0");
-		CHECK(ids[1] == "2.1");
-		CHECK(ids[2] == "7a");
-		CHECK(ids[3] == "7a.1");
-		const std::vector<std::string> refs = assetio::doc::SpecReferences("v4 (spec \xC2\xA7" "7a.1); default (spec \xC2\xA7" "0). Then spec \xC2\xA7" " 2.1.");
-		REQUIRE(refs.size() == 3);
-		CHECK(refs[0] == "7a.1");
-		CHECK(refs[1] == "0");
-		CHECK(refs[2] == "2.1");
+		CHECK(doc::FirstSentence("  One. Two.") == "One.");
+		CHECK(doc::FirstSentence("Version 2.5 is out! Yes.") == "Version 2.5 is out!");
+		CHECK(doc::FirstSentence("Why? Because.") == "Why?");
+		CHECK(doc::FirstSentence("A path like a/b.c") == "A path like a/b.c");
 	}
 
 	TEST_CASE("docs: entries round-trip through docs.json; a database merges fragments by id")
 	{
-		assetio::doc::Entry a;
+		doc::Entry a;
 		a.Id = "cvar:r.vsync";
 		a.Kind = "cvar";
 		a.Name = "r.vsync";
@@ -114,92 +77,256 @@ namespace TinyEngine::doc_tests {
 		a.Body = "Line \"one\"\nline two";
 		a.Flags = { "User" };
 		a.SeeAlso = { "setting:Rendering.VSync" };
-		std::vector<assetio::doc::Entry> read;
+		std::vector<doc::Entry> read;
 		std::string error;
-		REQUIRE(assetio::doc::ReadEntriesJson(assetio::doc::WriteEntriesJson({ a }), read, error));
+		REQUIRE(doc::ReadEntriesJson(doc::WriteEntriesJson({ a }), read, error));
 		REQUIRE(read.size() == 1);
 		CHECK(read[0].Id == a.Id);
 		CHECK(read[0].Body == a.Body);
 		CHECK(read[0].Flags == a.Flags);
 		CHECK(read[0].SeeAlso == a.SeeAlso);
-		assetio::doc::Database db;
+		doc::Database db;
 		db.Add(read);
 		db.Add(read);
 		CHECK(db.All().size() == 1);
 		REQUIRE(db.Duplicates().size() == 1);
 		CHECK(db.Find("cvar:r.vsync") != nullptr);
-		CHECK(!assetio::doc::ReadEntriesJson("{}", read, error));
+		CHECK(!doc::ReadEntriesJson("{}", read, error));
+		// An entry needs its id.
+		read.clear();
+		CHECK(!doc::ReadEntriesJson("{\"entries\": [{\"kind\": \"cvar\"}]}", read, error));
+		CHECK(error == "an entry without an id");
+	}
+
+	TEST_CASE("docs: a database file round-trips with its sections; a sections file reads alone")
+	{
+		doc::DatabaseFile file;
+		file.Plugin = "engine";
+		file.Build = "abc123";
+		file.Sections = { { "start", "Getting started", 0 }, { "editor", "The editor", 1 } };
+		doc::Entry page;
+		page.Id = "page:start/intro";
+		page.Kind = "page";
+		page.Name = "Introduction";
+		page.Section = "start";
+		page.Order = 2;
+		file.Entries = { page };
+		const std::string json = doc::WriteDatabaseJson(file);
+		doc::DatabaseFile read;
+		std::string error;
+		REQUIRE(doc::ReadDatabaseJson(json, read, error));
+		CHECK(read.Plugin == "engine");
+		CHECK(read.Build == "abc123");
+		REQUIRE(read.Sections.size() == 2);
+		CHECK(read.Sections[1].Title == "The editor");
+		CHECK(read.Sections[1].Order == 1);
+		REQUIRE(read.Entries.size() == 1);
+		CHECK(read.Entries[0].Order == 2);
+		CHECK(read.Entries[0].Section == "start");
+		// Written twice, the same bytes.
+		CHECK(doc::WriteDatabaseJson(read) == json);
+
+		std::vector<doc::Section> sections;
+		REQUIRE(doc::ReadSectionsJson("{\"sections\": [{\"id\": \"a\"}, {\"id\": \"b\", \"title\": \"Bee\", \"order\": 7}]}", sections, error));
+		REQUIRE(sections.size() == 2);
+		CHECK(sections[0].Title == "a");
+		CHECK(sections[0].Order == 0);
+		CHECK(sections[1].Order == 7);
+		CHECK(!doc::ReadSectionsJson("{\"sections\": [{\"title\": \"no id\"}]}", sections, error));
+	}
+
+	TEST_CASE("docs: doc links are read from Markdown with or without a label")
+	{
+		const std::vector<std::string> ids = doc::LinkIds("See [[type:Foo]] and [[ cvar:r.x | the cvar ]]; [[unclosed");
+		REQUIRE(ids.size() == 2);
+		CHECK(ids[0] == "type:Foo");
+		CHECK(ids[1] == "cvar:r.x");
 	}
 
 	namespace {
-		// This binary's config folder: <cfg>/bin/<exe> -> <cfg>/gen/engine/engine.docs.json.
-		std::string ReadEngineFragment()
+		doc::Entry Make(std::string id, std::string kind, std::string name, std::string brief = {})
 		{
-			char exe[4096] = {};
-			const ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-			if (n <= 0)
-				return {};
-			const std::filesystem::path path = std::filesystem::path(std::string(exe, (size_t)n)).parent_path().parent_path() / "gen/engine/engine.docs.json";
-			std::ifstream f(path);
-			std::ostringstream ss;
-			ss << f.rdbuf();
-			return ss.str();
+			doc::Entry e;
+			e.Id = std::move(id);
+			e.Kind = std::move(kind);
+			e.Name = std::move(name);
+			e.Brief = std::move(brief);
+			return e;
+		}
+
+		doc::Database Sample()
+		{
+			doc::Entry light = Make("type:LightComponent", "type", "LightComponent", "A light.");
+			light.Flags = { "Component", "Presentation" };
+			doc::Entry intensity = Make("member:LightComponent.Intensity", "member", "LightComponent.Intensity", "How bright it is.");
+			intensity.Type = "float";
+			intensity.Default = "1.0f";
+			intensity.Range = "0.0f..100.0f";
+			intensity.Flags = { "Edit", "Script" };
+			intensity.SeeAlso = { "cvar:r.exposure.ev100" };
+			doc::Entry kind = Make("member:LightComponent.Kind", "member", "LightComponent.Kind", "Its shape.");
+			kind.Type = "LightKind";
+			kind.Default = "LightKind::Point";
+			doc::Entry nested = Make("member:LightComponent.Shadow.Bias", "member", "LightComponent.Shadow.Bias");
+			doc::Entry ev = Make("cvar:r.exposure.ev100", "cvar", "r.exposure.ev100", "The exposure.");
+			ev.Body = "Raise it for [[type:LightComponent]] scenes.";
+			ev.Default = "9.7f";
+			doc::Entry stats = Make("cmd:net.stats", "cmd", "net.stats", "Prints the sessions.");
+			stats.Signature = "net.stats [world]";
+			doc::Entry save = Make("shortcut:File.Save", "shortcut", "File.Save", "Saves the scene.");
+			save.Default = "Chord(TE_KEY_S, ModCtrl)";
+			save.Flags = { "Editor" };
+			doc::Database db;
+			db.Add({ light, intensity, kind, nested, ev, stats, save,
+				Make("enum:LightKind", "enum", "LightKind", "A light's shape."),
+				Make("enumerator:LightKind.Point", "enumerator", "LightKind.Point", "Every way."),
+				Make("enumerator:LightKind.Spot", "enumerator", "LightKind.Spot", "A cone."),
+				Make("page:start/intro", "page", "Introduction", "Where to begin.") });
+			return db;
 		}
 	}
 
-	TEST_CASE("docs: tinyreflect's engine fragment carries the members, cvars and commands with their /// text")
+	TEST_CASE("docs: a type's children are its direct members; backlinks find the linking entries")
 	{
-		const std::string json = ReadEngineFragment();
-		REQUIRE_MESSAGE(!json.empty(), "the engine's docs.json fragment is missing (built by the reflect task)");
-		std::vector<assetio::doc::Entry> entries;
-		std::string error;
-		REQUIRE(assetio::doc::ReadEntriesJson(json, entries, error));
-		assetio::doc::Database db;
-		db.Add(entries);
-		CHECK(db.Duplicates().empty());
-
-		// A member's `///` brief (the retired Tooltip's text) and its flags.
-		const assetio::doc::Entry* mass = db.Find("member:RigidBodyComponent.Mass");
-		REQUIRE(mass);
-		CHECK(!mass->Brief.empty());
-		CHECK(std::find(mass->Flags.begin(), mass->Flags.end(), "Edit") != mass->Flags.end());
-		// A cvar: its Help is the brief, its `///` block the body.
-		const assetio::doc::Entry* backend = db.Find("cvar:physics.backend");
-		REQUIRE(backend);
-		CHECK(!backend->Brief.empty());
-		CHECK(!backend->Body.empty());
-		// A command: the declaration's brief, its usage as the signature.
-		const assetio::doc::Entry* stats = db.Find("cmd:net.stats");
-		REQUIRE(stats);
-		CHECK(!stats->Brief.empty());
-		CHECK(stats->Signature.rfind("net.stats", 0) == 0);
-		// No user doc anywhere carries an engineering marker.
-		for (const assetio::doc::Entry& e : db.All())
-			CHECK_MESSAGE(assetio::doc::LeakMarkers(e.Brief + "\n" + e.Body).empty(), e.Id);
+		const doc::Database db = Sample();
+		const std::vector<const doc::Entry*> children = db.Children("LightComponent");
+		REQUIRE(children.size() == 2);
+		CHECK(children[0]->Id == "member:LightComponent.Intensity");
+		CHECK(children[1]->Id == "member:LightComponent.Kind");
+		const std::vector<const doc::Entry*> links = db.Backlinks("type:LightComponent");
+		REQUIRE(links.size() == 1);
+		CHECK(links[0]->Id == "cvar:r.exposure.ev100");
+		// A see-also counts as a link.
+		REQUIRE(db.Backlinks("cvar:r.exposure.ev100").size() == 1);
 	}
 
-	// Plain handles (a TE_CONSOLE_COMMAND here would join the engine's
-	// generated registrar: tinyreflect scans this header too).
-	constexpr ConsoleCommandHandle TestBound{ "test.bound" };
-	constexpr ConsoleCommandHandle TestUnbound{ "test.unbound" };
-
-	TEST_CASE("docs: a declared command runs once bound; an unbound one is listed and refused; a re-declare updates")
+	TEST_CASE("docs: search ranks an exact name first and filters by kind")
 	{
-		ConsoleCommandRegistry registry;
-		registry.Declare(TestBound, "test.bound <x>", "A bound test command.");
-		registry.Declare(TestUnbound, "test.unbound", "A declared test command nothing binds.");
-		registry.Bind(TestBound, [](const std::string& args) { return std::vector<std::string>{ "ran" + args }; });
-		REQUIRE(registry.Unbound() == std::vector<std::string>{ "test.unbound" });
-		CHECK(registry.Run("test.bound 7") == std::vector<std::string>{ "ran 7" });
-		CHECK(registry.Run("test.unbound").front().find("not available") != std::string::npos);
-		// Live code re-runs the registrars: the text updates, the binding stays.
-		registry.Declare(TestBound, "test.bound <x> [y]", "A renamed brief.");
-		const ConsoleCommand* command = registry.Find("test.bound");
-		REQUIRE(command);
-		CHECK(command->Brief == "A renamed brief.");
-		CHECK(command->Help == "test.bound <x> [y] - A renamed brief.");
-		CHECK(registry.Run("test.bound 8") == std::vector<std::string>{ "ran 8" });
-		CHECK(registry.All().size() == 2);
+		const doc::Database db = Sample();
+		const std::vector<const doc::Entry*> hits = db.Search("light", 3);
+		REQUIRE(!hits.empty());
+		CHECK(hits[0]->Id == "type:LightComponent");
+		const std::vector<const doc::Entry*> cvars = db.Search("e", 10, "cvar:");
+		REQUIRE(cvars.size() == 1);
+		CHECK(cvars[0]->Id == "cvar:r.exposure.ev100");
+		CHECK(db.Search("zzzz", 10).empty());
+		CHECK(doc::MatchScore("", "anything") == 1);
+		CHECK(doc::MatchScore("abc", "abc") > doc::MatchScore("abc", "xabcx"));
+		CHECK(doc::MatchScore("lc", "LightComponent") > 0);
+		CHECK(doc::MatchScore("cl", "abc") == 0);
 	}
 
-} // namespace TinyEngine::doc_tests
+	TEST_CASE("docs: names, kinds, types and chords read as a user reads them")
+	{
+		const doc::Database db = Sample();
+		CHECK(doc::DisplayName(*db.Find("type:LightComponent")) == "Light");
+		CHECK(doc::DisplayName(*db.Find("member:LightComponent.Intensity")) == "Intensity");
+		CHECK(doc::KindLabel(*db.Find("type:LightComponent")) == "Component");
+		CHECK(doc::KindLabel(*db.Find("cvar:r.exposure.ev100")) == "Console variable");
+		CHECK(doc::TypeLabel("glm::dvec3") == "vec3");
+		CHECK(doc::TypeLabel("std::vector<float>") == "list of number");
+		CHECK(doc::TypeLabel("AssetRef<Mesh>") == "Mesh asset");
+		CHECK(doc::TypeLabel("game::CameraComponent") == "Camera");
+		CHECK(doc::ChordLabel("Chord(TE_KEY_S, ModCtrl | ModShift)") == "Ctrl+Shift+S");
+		CHECK(doc::ChordLabel("Chord(TE_KEY_PAGE_UP)") == "Page Up");
+		CHECK(doc::ChordLabel("NoChord") == "");
+	}
+
+	TEST_CASE("docs: site paths by kind")
+	{
+		CHECK(doc::SitePath("home") == "index.html");
+		CHECK(doc::SitePath("") == "index.html");
+		CHECK(doc::SitePath("type:Foo") == "type/Foo.html");
+		CHECK(doc::SitePath("page:editor/viewport") == "manual/editor/viewport.html");
+		CHECK(doc::SitePath("index:cvars") == "index/cvars.html");
+		CHECK(doc::SitePath("cmd:a b/c") == "cmd/a_b_c.html");
+	}
+
+	TEST_CASE("docs: an entry's page carries its kind, text, facts, values and links")
+	{
+		const doc::Database db = Sample();
+		const std::string intensity = doc::PageMarkdown(*db.Find("member:LightComponent.Intensity"), db);
+		CHECK(intensity.rfind("# Intensity\n\n*Property* of [[type:LightComponent]] · scriptable\n\nHow bright it is.\n\n", 0) == 0);
+		CHECK(intensity.find("| Type | `number` |") != std::string::npos);
+		CHECK(intensity.find("| Default | `1.0` |") != std::string::npos);
+		CHECK(intensity.find("| Range | 0.0 to 100.0 |") != std::string::npos);
+		CHECK(intensity.find("| In scripts | `Light.Intensity` |") != std::string::npos);
+		CHECK(intensity.find("## See also\n\n- [[cvar:r.exposure.ev100]]\n") != std::string::npos);
+
+		const std::string light = doc::PageMarkdown(*db.Find("type:LightComponent"), db);
+		CHECK(light.find("*Component* · Presentation") != std::string::npos);
+		CHECK(light.find("## Properties\n\n| Name | Type | Default | Description |\n|---|---|---|---|\n"
+						 "| [[member:LightComponent.Intensity|Intensity]] | `number` | `1.0` | How bright it is. |\n"
+						 "| [[member:LightComponent.Kind|Kind]] | `LightKind` | `Point` | Its shape. |\n") != std::string::npos);
+
+		// A member of an enum type lists the enum's values.
+		const std::string kind = doc::PageMarkdown(*db.Find("member:LightComponent.Kind"), db);
+		CHECK(kind.find("## Values\n\n| Name | Description |\n|---|---|\n| Point | Every way. |\n| Spot | A cone. |\n") != std::string::npos);
+
+		const std::string cmd = doc::PageMarkdown(*db.Find("cmd:net.stats"), db, "| Live | yes |\n");
+		CHECK(cmd.find("```\nnet.stats [world]\n```\n") != std::string::npos);
+		CHECK(cmd.find("| | |\n|---|---|\n| Live | yes |\n") != std::string::npos);
+
+		const std::string save = doc::PageMarkdown(*db.Find("shortcut:File.Save"), db);
+		CHECK(save.find("| Default chord | `Ctrl+S` |\n| Where | Editor |") != std::string::npos);
+
+		doc::Entry bare = Make("cvar:r.none", "cvar", "r.none");
+		bare.Deprecated = "Gone.";
+		const std::string none = doc::PageMarkdown(bare, db);
+		CHECK(none.find("> [!WARNING]\n> Deprecated: Gone.\n") != std::string::npos);
+		CHECK(none.find("*No description yet.*") != std::string::npos);
+
+		doc::Entry page = Make("page:start/intro", "page", "Introduction");
+		page.Body = "Hello.";
+		CHECK(doc::PageMarkdown(page, db) == "# Introduction\n\nHello.\n");
+	}
+
+	TEST_CASE("docs: the index pages list their entries; the home page lists sections and indexes")
+	{
+		const doc::Database db = Sample();
+		REQUIRE(doc::IndexPages().size() == 7);
+		CHECK(doc::IndexMarkdown("index:nope", db).empty());
+		const std::string components = doc::IndexMarkdown("index:components", db);
+		CHECK(components.find("| [[type:LightComponent|Light]] | A light. |") != std::string::npos);
+		const std::string cvars = doc::IndexMarkdown("index:cvars", db);
+		CHECK(cvars.find("## r\n\n| Name | Default | Description |\n|---|---|---|\n| [[cvar:r.exposure.ev100|r.exposure.ev100]] | `9.7` | The exposure. |") != std::string::npos);
+		const std::string commands = doc::IndexMarkdown("index:commands", db);
+		CHECK(commands.find("| [[cmd:net.stats|net.stats [world]]] | Prints the sessions. |") != std::string::npos);
+		const std::string shortcuts = doc::IndexMarkdown("index:shortcuts", db);
+		CHECK(shortcuts.find("| Editor | [[shortcut:File.Save|File.Save]] | `Ctrl+S` | Saves the scene. |") != std::string::npos);
+		const std::string types = doc::IndexMarkdown("index:types", db);
+		CHECK(types.find("## Enumerations") != std::string::npos);
+		CHECK(types.find("[[enum:LightKind|LightKind]]") != std::string::npos);
+
+		doc::Database withPage;
+		doc::Entry page = Make("page:start/intro", "page", "Introduction", "Where to begin.");
+		page.Section = "start";
+		withPage.Add({ page });
+		const std::string home = doc::HomeMarkdown(withPage, { { "start", "Getting started", 0 }, { "empty", "Empty", 1 } }, "Lantern", "The intro.");
+		CHECK(home.rfind("# Lantern\n\nThe intro.\n\n## Getting started\n\n- [[page:start/intro]] - Where to begin.\n\n## Reference\n\n", 0) == 0);
+		CHECK(home.find("## Empty") == std::string::npos);
+		CHECK(home.find("- [[index:shortcuts]]\n") != std::string::npos);
+	}
+
+	TEST_CASE("docs: a section's pages come in their order, then by name")
+	{
+		doc::Database db;
+		doc::Entry a = Make("page:a", "page", "Beta");
+		a.Section = "s";
+		a.Order = 1;
+		doc::Entry b = Make("page:b", "page", "Alpha");
+		b.Section = "s";
+		b.Order = 1;
+		doc::Entry c = Make("page:c", "page", "Zed");
+		c.Section = "s";
+		doc::Entry other = Make("page:d", "page", "Other");
+		other.Section = "t";
+		db.Add({ a, b, c, other });
+		const std::vector<const doc::Entry*> pages = doc::SectionPages(db, "s");
+		REQUIRE(pages.size() == 3);
+		CHECK(pages[0]->Id == "page:c");
+		CHECK(pages[1]->Id == "page:b");
+		CHECK(pages[2]->Id == "page:a");
+	}
+
+} // namespace lantern_doc_model_tests

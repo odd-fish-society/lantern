@@ -3,11 +3,11 @@
 // links, doc links, images, escapes).
 
 #include "hamr/test.h"
-#include "Wisp/Doc/Markdown.h"
+#include "lantern/Markdown.h"
 
-namespace wisp_markdown_tests {
+namespace lantern_markdown_tests {
 
-	using namespace wisp::doc;
+	using namespace lantern::md;
 
 TEST_CASE("markdown: headings, paragraphs and rules")
 {
@@ -138,4 +138,4 @@ TEST_CASE("markdown: slugs")
 	CHECK(Slug("  A/B -- mode!") == "a-b-mode");
 }
 
-} // namespace wisp_markdown_tests
+} // namespace lantern_markdown_tests

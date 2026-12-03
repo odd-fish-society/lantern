@@ -1,8 +1,4 @@
-#include "assetio/DocModel.h"
-#include "assetio/AssetID.h"
-#include "assetio/TinyAssetFormat.h"
-#include "assetio/TinyAssetIO.h"
-#include "assetio/ScriptDialect.h"
+#include "lantern/DocModel.h"
 
 #include "rapidjson/document.h"
 #include "rapidjson/prettywriter.h"
@@ -12,9 +8,7 @@
 #include <cctype>
 #include <unordered_map>
 
-namespace assetio::doc {
-
-	using namespace TinyEngine;
+namespace lantern::doc {
 
 	namespace
 	{
@@ -129,138 +123,6 @@ namespace assetio::doc {
 		if (!example.empty())
 			out.Body += std::string(out.Body.empty() ? "" : "\n\n") + "**Example**\n\n" + TrimLines(Join(example, 0, example.size()));
 		return out;
-	}
-
-	std::vector<std::string> LeakMarkers(std::string_view text)
-	{
-		std::vector<std::string> found;
-		auto has = [&](std::string_view marker) {
-			if (text.find(marker) != std::string_view::npos)
-				found.emplace_back(marker);
-		};
-		// A plan name is an upper-case word ending in `_PLAN` (with or without
-		// `.md`); an identifier that only contains it (TE_SUN_SHADOW_PLANE) is not one.
-		for (size_t at = text.find("_PLAN"); at != std::string_view::npos; at = text.find("_PLAN", at + 1))
-		{
-			const size_t after = at + 5;
-			const bool word = after >= text.size() || !(std::isalnum((unsigned char)text[after]) || text[after] == '_');
-			if (word && at > 0 && (std::isupper((unsigned char)text[at - 1]) || std::isdigit((unsigned char)text[at - 1])))
-			{
-				found.emplace_back("_PLAN");
-				break;
-			}
-		}
-		has("FOUND_BUGS");
-		has("\xC2\xA7"); // §
-		has("X" "HOOK"); // the temporary-hook marker (split: the repo grep for it must stay empty)
-		// P<n>.<n>: a roadmap chunk id.
-		for (size_t i = 0; i + 3 < text.size(); i++)
-		{
-			if (text[i] != 'P' || (i > 0 && std::isalnum((unsigned char)text[i - 1])))
-				continue;
-			size_t j = i + 1;
-			const size_t digits = j;
-			while (j < text.size() && std::isdigit((unsigned char)text[j]))
-				j++;
-			if (j == digits || j >= text.size() || text[j] != '.')
-				continue;
-			const size_t minor = ++j;
-			while (j < text.size() && std::isdigit((unsigned char)text[j]))
-				j++;
-			if (j > minor)
-			{
-				found.emplace_back(text.substr(i, j - i));
-				break;
-			}
-		}
-		return found;
-	}
-
-	namespace
-	{
-		const std::string_view kSection = "\xC2\xA7"; // §
-		const std::string_view kSpecRef = "spec \xC2\xA7";
-
-		// The section id right after a `§` at `at` (spaces skipped), "" if none.
-		std::string SectionIdAt(std::string_view text, size_t at)
-		{
-			size_t i = at + kSection.size();
-			while (i < text.size() && text[i] == ' ')
-				i++;
-			const size_t start = i;
-			while (i < text.size() && (std::isalnum((unsigned char)text[i]) || text[i] == '.'))
-				i++;
-			std::string id(text.substr(start, i - start));
-			while (!id.empty() && id.back() == '.')
-				id.pop_back();
-			return id.empty() || !std::isdigit((unsigned char)id[0]) ? std::string() : id;
-		}
-	}
-
-	std::vector<std::string> ReferenceMarkers(std::string_view line)
-	{
-		// Kiln's `spec §n` references are blanked out before the check.
-		std::string text(line);
-		for (size_t at = text.find(kSpecRef); at != std::string::npos; at = text.find(kSpecRef, at + 1))
-			text.replace(at + 5, kSection.size(), "S");
-		std::vector<std::string> found = LeakMarkers(text);
-		if (text.find("AGENTS.md") != std::string::npos)
-			found.emplace_back("AGENTS.md");
-		// Kiln's planning records, which left the repository with the plans.
-		for (const char* doc : { "KILN-fixes", "KILN-battle-plan", "KILN-migration-plugin-roots", "KILN-rename-bootstrap-chain" })
-			if (text.find(doc) != std::string::npos)
-				found.emplace_back(doc);
-		for (size_t at = text.find("plans/"); at != std::string::npos; at = text.find("plans/", at + 1))
-		{
-			if (at == 0 || !(std::isalnum((unsigned char)text[at - 1]) || text[at - 1] == '_'))
-			{
-				found.emplace_back("plans/");
-				break;
-			}
-		}
-		return found;
-	}
-
-	std::vector<std::string> SpecSections(std::string_view markdown)
-	{
-		std::vector<std::string> ids;
-		size_t pos = 0;
-		while (pos < markdown.size())
-		{
-			size_t end = markdown.find('\n', pos);
-			if (end == std::string_view::npos)
-				end = markdown.size();
-			std::string_view line = markdown.substr(pos, end - pos);
-			pos = end + 1;
-			size_t i = 0;
-			while (i < line.size() && line[i] == '#')
-				i++;
-			if (i < 2 || i >= line.size() || line[i] != ' ')
-				continue;
-			while (i < line.size() && line[i] == ' ')
-				i++;
-			const size_t start = i;
-			while (i < line.size() && (std::isalnum((unsigned char)line[i]) || line[i] == '.'))
-				i++;
-			std::string id(line.substr(start, i - start));
-			while (!id.empty() && id.back() == '.')
-				id.pop_back();
-			if (!id.empty() && std::isdigit((unsigned char)id[0]) && i < line.size() && line[i] == ' ')
-				ids.push_back(id);
-		}
-		return ids;
-	}
-
-	std::vector<std::string> SpecReferences(std::string_view text)
-	{
-		std::vector<std::string> refs;
-		for (size_t at = text.find(kSpecRef); at != std::string_view::npos; at = text.find(kSpecRef, at + 1))
-		{
-			std::string id = SectionIdAt(text, at + 5);
-			if (!id.empty())
-				refs.push_back(std::move(id));
-		}
-		return refs;
 	}
 
 	namespace
@@ -487,189 +349,6 @@ namespace assetio::doc {
 				inner = inner.substr(0, bar);
 			out.emplace_back(TrimView(inner));
 			at = end + 2;
-		}
-		return out;
-	}
-
-	bool SaveDatabaseAsset(const std::string& path, const std::string& assetIdHex, const DatabaseFile& db, std::string& error)
-	{
-		const AssetID id = AssetID::FromString(assetIdHex);
-		if (!id.IsValid())
-		{
-			error = "not an asset id: " + assetIdHex;
-			return false;
-		}
-		const std::string json = WriteDatabaseJson(db);
-		TinyAssetWriter writer;
-		writer.AddChunk(kTinyAssetIdentityChunkType, &id, sizeof(id));
-		const uint32_t noDeps = 0;
-		writer.AddChunk(kTinyAssetDepsChunkType, &noDeps, sizeof(noDeps));
-		writer.AddChunk(TinyAssetDocChunk::Json, json.data(), json.size());
-		if (!writer.Save(path, TinyAssetType::DocDatabase))
-		{
-			error = "cannot write " + path;
-			return false;
-		}
-		return true;
-	}
-
-	bool LoadDatabaseAsset(const std::vector<uint8_t>& bytes, DatabaseFile& out, std::string& error)
-	{
-		TinyAssetReader reader;
-		if (!reader.LoadFromMemory(bytes.data(), bytes.size()) || reader.GetAssetType() != TinyAssetType::DocDatabase)
-		{
-			error = "not a DocDatabase asset";
-			return false;
-		}
-		const std::vector<uint8_t> json = reader.GetChunk(TinyAssetDocChunk::Json);
-		return ReadDatabaseJson(std::string_view((const char*)json.data(), json.size()), out, error);
-	}
-
-	std::vector<Entry> ScriptClassEntries(const std::string& path, const std::string& source, const std::string& plugin)
-	{
-		std::vector<Entry> out;
-		std::vector<std::string> lines;
-		{
-			size_t at = 0;
-			while (at <= source.size())
-			{
-				const size_t nl = source.find('\n', at);
-				lines.push_back(source.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
-				if (nl == std::string::npos)
-					break;
-				at = nl + 1;
-			}
-		}
-		std::string className;
-		int depth = 0; // brace depth inside the class body
-		auto stripComment = [](std::string_view t) {
-			bool inString = false;
-			char quote = 0;
-			for (size_t i = 0; i + 1 < t.size(); i++)
-			{
-				const char c = t[i];
-				if (inString)
-				{
-					if (c == '\\')
-						i++;
-					else if (c == quote)
-						inString = false;
-					continue;
-				}
-				if (c == '"' || c == '\'')
-				{
-					inString = true;
-					quote = c;
-				}
-				else if (c == '/' && t[i + 1] == '/')
-					return TrimView(t.substr(0, i));
-			}
-			return TrimView(t);
-		};
-		auto add = [&](size_t index, std::string id, std::string kind, std::string name) -> Entry& {
-			Entry e;
-			e.Id = std::move(id);
-			e.Kind = std::move(kind);
-			e.Name = std::move(name);
-			const Comment c = ParseComment(UserDocLines(lines, index));
-			e.Brief = c.Brief;
-			e.Body = c.Body;
-			e.SeeAlso = c.SeeAlso;
-			e.Deprecated = c.Deprecated;
-			e.Source = path + ":" + std::to_string(index + 1);
-			e.Plugin = plugin;
-			out.push_back(std::move(e));
-			return out.back();
-		};
-		for (size_t i = 0; i < lines.size(); i++)
-		{
-			const std::string_view t = stripComment(lines[i]);
-			if (t.empty())
-				continue;
-			if (className.empty())
-			{
-				if (t.rfind("class ", 0) == 0)
-				{
-					std::string_view rest = TrimView(t.substr(6));
-					size_t end = 0;
-					while (end < rest.size() && (std::isalnum((unsigned char)rest[end]) || rest[end] == '_'))
-						end++;
-					className = std::string(rest.substr(0, end));
-					add(i, "class:" + className, "class", className).Signature = "class " + className;
-					depth = t.find('{') != std::string_view::npos ? 1 : 0;
-				}
-				continue;
-			}
-			// Members sit at depth 1 (a method's body is deeper).
-			const int before = depth;
-			for (char c : t)
-				depth += c == '{' ? 1 : c == '}' ? -1 : 0;
-			if (before == 0 && depth == 1)
-				continue; // the class's opening brace on its own line
-			if (before != 1)
-			{
-				if (depth <= 0)
-					break;
-				continue;
-			}
-			std::string_view decl = t;
-			std::vector<std::string> attrs;
-			while (!decl.empty() && decl.front() == '@')
-			{
-				size_t end = 1;
-				while (end < decl.size() && (std::isalnum((unsigned char)decl[end]) || decl[end] == '_'))
-					end++;
-				attrs.emplace_back(decl.substr(1, end - 1));
-				decl = TrimView(decl.substr(end));
-			}
-			auto identAt = [](std::string_view s) {
-				size_t end = 0;
-				while (end < s.size() && (std::isalnum((unsigned char)s[end]) || s[end] == '_'))
-					end++;
-				return std::string(s.substr(0, end));
-			};
-			if (decl.rfind("static ", 0) == 0)
-				continue;
-			if (decl.rfind("signal ", 0) == 0)
-			{
-				const std::string name = identAt(TrimView(decl.substr(7)));
-				if (!name.empty())
-					add(i, "signal:" + className + "." + name, "signal", className + "." + name).Signature = std::string(decl);
-				continue;
-			}
-			if (decl.rfind("function ", 0) == 0)
-			{
-				const std::string name = identAt(TrimView(decl.substr(9)));
-				if (!name.empty() && !IsScriptHookName(name))
-				{
-					std::string sig(TrimView(decl.substr(9)));
-					if (const size_t brace = sig.rfind('{'); brace != std::string::npos)
-						sig = std::string(TrimView(std::string_view(sig).substr(0, brace)));
-					add(i, "method:" + className + "." + name, "method", className + "." + name).Signature = className + ":" + sig;
-				}
-				continue;
-			}
-			// A field: `Name: Type = default` (an @export one is a property).
-			const std::string name = identAt(decl);
-			if (name.empty() || name.size() == decl.size() || decl[name.size()] != ':')
-				continue;
-			std::string_view rest = TrimView(decl.substr(name.size() + 1));
-			std::string type(rest), value;
-			if (const size_t eq = rest.find('='); eq != std::string_view::npos)
-			{
-				type = std::string(TrimView(rest.substr(0, eq)));
-				value = std::string(TrimView(rest.substr(eq + 1)));
-			}
-			Entry& e = add(i, "field:" + className + "." + name, "field", className + "." + name);
-			e.Type = type;
-			e.Default = value;
-			for (const std::string& a : attrs)
-			{
-				if (a == "export")
-					e.Flags.push_back("Export");
-				else if (a == "replicated")
-					e.Flags.push_back("Replicated");
-			}
 		}
 		return out;
 	}
@@ -1266,9 +945,9 @@ namespace assetio::doc {
 		return kind + "/" + name + ".html";
 	}
 
-	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view intro)
+	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view title, std::string_view intro)
 	{
-		std::string md = "# TinyEngine documentation\n\n" + std::string(intro) + "\n\n";
+		std::string md = "# " + std::string(title) + "\n\n" + std::string(intro) + "\n\n";
 		for (const Section& section : sections)
 		{
 			const std::vector<const Entry*> pages = SectionPages(db, section.Id);
@@ -1297,4 +976,4 @@ namespace assetio::doc {
 		return out;
 	}
 
-} // namespace assetio::doc
+} // namespace lantern::doc

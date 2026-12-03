@@ -1,12 +1,13 @@
 #pragma once
 
-// The doc model every tool shares - the `///` comment reader, the entry
-// schema and its JSON form. tinyreflect writes the entries
-// (<plugin>.docs.json), tinydoc checks them, the doc cook merges them,
-// and tinytest covers the extraction rules here.
+// The doc model every documentation tool shares: the `///` comment reader,
+// the entry schema and its JSON form (a fragment: `{"entries": [...]}`; a
+// database: its plugin, build, sections and entries), the merged database
+// with its lookups and search, and the Markdown of every generated page.
 //
 // Doc ids are `<kind>:<qualified name>` (`member:TransformComponent.Position`,
-// `cvar:r.exposure.ev100`, `cmd:net.stats`, `shortcut:Edit.Undo`).
+// `cvar:r.exposure.ev100`, `cmd:net.stats`, `shortcut:Edit.Undo`). The kinds
+// and their labels are still a built-in table here.
 
 #include <cstdint>
 #include <span>
@@ -15,7 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace assetio::doc {
+namespace lantern::doc {
 
 	struct Entry
 	{
@@ -37,7 +38,7 @@ namespace assetio::doc {
 		int Order = 0;           // a manual page's place in its section
 	};
 
-	// The manual's top-level sections (the engine's docs/manual/_sections.json).
+	// The manual's top-level sections (a `_sections.json`: `{"sections": [...]}`).
 	struct Section
 	{
 		std::string Id;
@@ -45,8 +46,8 @@ namespace assetio::doc {
 		int Order = 0;
 	};
 
-	// A cooked DocDatabase asset's payload: one plugin's reference
-	// entries and manual pages, the sections, the build it was cooked by.
+	// A database: one plugin's reference entries and manual pages, the
+	// sections, the build it was made by.
 	struct DatabaseFile
 	{
 		std::string Plugin;
@@ -61,10 +62,6 @@ namespace assetio::doc {
 
 	// The `[[id]]` / `[[id|label]]` links of a Markdown text (the ids).
 	std::vector<std::string> LinkIds(std::string_view markdown);
-
-	// The container: the DocDatabase TinyAsset with its identity.
-	bool SaveDatabaseAsset(const std::string& path, const std::string& assetIdHex, const DatabaseFile& db, std::string& error);
-	bool LoadDatabaseAsset(const std::vector<uint8_t>& bytes, DatabaseFile& out, std::string& error);
 
 	// The user doc of a declaration: the `///` lines of the comment block
 	// that ends right above `index` (`//` lines may mix into the block and
@@ -91,34 +88,8 @@ namespace assetio::doc {
 	// by whitespace or the end (a decimal point or "e.g." does not end it).
 	std::string FirstSentence(std::string_view text);
 
-	// The engineering markers a user doc must not carry (a plan name, the
-	// bug log's name, a section sign, the temporary-hook marker, a roadmap
-	// id); the matches.
-	std::vector<std::string> LeakMarkers(std::string_view text);
-
-	// The markers no tracked file may carry: a pointer at material that is not
-	// in the repository (`tinydoc check`'s reference scan). LeakMarkers' list
-	// plus the local agent notes' file name and the planning folder's path; a
-	// section sign right after "spec " is a reference to Kiln's own spec and is
-	// checked by SpecReferences instead.
-	std::vector<std::string> ReferenceMarkers(std::string_view line);
-
-	// Kiln's spec section ids ("0", "7a", "7a.1") from its numbered headings.
-	std::vector<std::string> SpecSections(std::string_view markdown);
-
-	// The section ids a text cites as `spec §n`, in order.
-	std::vector<std::string> SpecReferences(std::string_view text);
-
 	std::string WriteEntriesJson(const std::vector<Entry>& entries);
 	bool ReadEntriesJson(std::string_view json, std::vector<Entry>& out, std::string& error);
-
-	// A cluau script's class as doc entries -
-	// `class:<Name>`, `field:<Name>.<field>` (Flags "Export", "Replicated";
-	// Type and Default from the declaration), `signal:<Name>.<s>` and
-	// `method:<Name>.<m>` (the engine hooks are not entries) - each with the
-	// `///` lines right above its declaration. Empty for a source without a
-	// class. `path` is the entries' Source.
-	std::vector<Entry> ScriptClassEntries(const std::string& path, const std::string& source, const std::string& plugin);
 
 	// The merged entries of several fragments, by id (the first fragment to
 	// define an id wins; Duplicates() lists the ids defined twice).
@@ -145,8 +116,8 @@ namespace assetio::doc {
 		std::vector<std::string> m_Duplicates;
 	};
 
-	// The pieces of an entry's page, shared by the editor's Help panel and
-	// tinydoc's site.
+	// The pieces of an entry's page, shared by every renderer (a site, an
+	// in-application help panel).
 	//
 	// The name a user reads: a type's without "Component", a member's without
 	// its type ("Position"), a page's title.
@@ -174,17 +145,18 @@ namespace assetio::doc {
 		const char* Id;
 		const char* Title;
 	};
-	// A constant table (no run-time initialised global: the global-state rule).
+	// A constant table (no global initialised at run time).
 	std::span<const IndexPage> IndexPages();
 	// The Markdown of an index page; empty for an unknown id.
 	std::string IndexMarkdown(std::string_view id, const Database& db);
-	// An id's page in the site (tinydoc render), relative to the site root:
+	// An id's page in a site, relative to the site root:
 	// `type:Foo` -> "type/Foo.html", `page:a/b` -> "manual/a/b.html",
 	// `index:cvars` -> "index/cvars.html", "home" -> "index.html".
 	std::string SitePath(std::string_view id);
-	// The home page: `intro`, then each section's pages, then the indexes.
-	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view intro);
+	// The home page: `title` as its heading, `intro`, then each section's
+	// pages, then the indexes.
+	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view title, std::string_view intro);
 	// The manual's pages of a section, in their order.
 	std::vector<const Entry*> SectionPages(const Database& db, std::string_view sectionId);
 
-} // namespace assetio::doc
+} // namespace lantern::doc

@@ -1,9 +1,9 @@
-#include "Wisp/Doc/Markdown.h"
+#include "lantern/Markdown.h"
 
 #include <algorithm>
 #include <cctype>
 
-namespace wisp::doc {
+namespace lantern::md {
 
 	namespace {
 
@@ -780,4 +780,4 @@ namespace wisp::doc {
 		return out;
 	}
 
-} // namespace wisp::doc
+} // namespace lantern::md

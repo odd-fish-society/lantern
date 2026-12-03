@@ -1,0 +1,10 @@
+// RapidJSON's headers, from the `rapidjson` dependency.
+
+plugin "rapidjson" {
+    enabled_by_default = false,
+}
+
+c_library "rapidjson" {
+    sources = {},
+    public_includes = { "dep:rapidjson/include" },
+}

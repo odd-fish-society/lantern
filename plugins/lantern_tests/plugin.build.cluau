@@ -1,0 +1,18 @@
+// The suite's cases and its main. A plugin of its own, off unless a target
+// enables it (the `lantern_tests` target does), so the core alone never
+// needs hamr.
+
+const flags = require "build/flags"
+
+plugin "lantern_tests" {
+    enabled_by_default = false,
+    public_deps = { "lantern", "hamr" },
+}
+
+module "tests" {
+    sources = glob("../../tests/*.cpp"),
+    deps = { private = { "lantern/core", "hamr/test" } },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+    cpp_std = "c++20",
+}

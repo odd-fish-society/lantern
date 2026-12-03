@@ -1,0 +1,6 @@
+// The suite: every case in tests/, on hamr's C++ test library.
+target "lantern_tests" {
+    platforms = { "linux" },
+    enable_plugins = { "lantern_tests", "lantern", "rapidjson", "hamr" },
+    link = { "lantern_tests/tests" },
+}

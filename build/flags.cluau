@@ -1,0 +1,38 @@
+// The compile and link flags of Lantern's own code, by config.
+//
+//   release, dev, shipping   no sanitizer
+//   dev-asan, dev-ubsan, dev-tsan, dev-asan-ubsan   the sanitizers they name
+//
+// The `werror` feature (`--feature werror=1`, what CI builds with) makes
+// warnings errors.
+
+let conf = config.config
+
+let sanitize: { string } =
+    (conf == "dev-asan" && { "-fsanitize=address", "-fno-omit-frame-pointer" })
+    || (conf == "dev-tsan" && { "-fsanitize=thread" })
+    || (conf == "dev-ubsan" && { "-fsanitize=undefined", "-fno-sanitize-recover=undefined" })
+    || (conf == "dev-asan-ubsan" && { "-fsanitize=address", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer" })
+    || {}
+
+let flags: { string } = {}
+for (_, f in ipairs(sanitize)) {
+    table.insert(flags, f)
+}
+table.insert(flags, "-Wall")
+table.insert(flags, "-Wextra")
+if (config.features.werror == "1") {
+    table.insert(flags, "-Werror")
+}
+
+let link_flags: { string } =
+    (conf == "dev-asan" && { "-fsanitize=address" })
+    || (conf == "dev-tsan" && { "-fsanitize=thread" })
+    || (conf == "dev-ubsan" && { "-fsanitize=undefined" })
+    || (conf == "dev-asan-ubsan" && { "-fsanitize=address", "-fsanitize=undefined" })
+    || {}
+
+return {
+    flags = flags,
+    link_flags = link_flags,
+}

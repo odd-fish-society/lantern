@@ -1,0 +1,52 @@
+// Lantern's suite for hamr (github.com/odd-fish-society/hamr): `hamr run`
+// here. It builds the suite with Kiln and runs its cases side by side. CI
+// runs it once per configuration it checks.
+//
+//     hamr run                                         release
+//     hamr run --set kilnConfig=dev-asan-ubsan         with the sanitizers
+//     hamr run --set kilnArgs="--tool cxx=clang++ --tool cc=clang"   extra kiln build arguments
+//     hamr run --set hamrDir=<dir>                     a local hamr checkout instead of the pinned commit
+
+const hamr = require("@hamr")
+type Context = hamr.Context
+
+const suite = hamr.suite("lantern", { budgets = { fast = 120 } })
+const kiln = suite:var("kiln", "kiln")
+const kilnConfig = suite:var("kilnConfig", "release")
+const kilnArgs = suite:var("kilnArgs", "")
+const rapidjsonDir = suite:var("rapidjsonDir", "")
+const hamrDir = suite:var("hamrDir", "")
+const binDir = `.kiln/out/linux-{kilnConfig}/bin`
+
+suite:step("build", {
+	doc = "Builds the suite with Kiln, warnings as errors.",
+	resources = { exclusive = true },
+	timeout = 900,
+	budget = 30,
+	paths = { "core/**", "tests/**", "kiln.workspace.cluau", "build/**", "plugins/**" },
+	run = function(ctx: Context) {
+		const argv = { kiln, "build", "lantern_tests", "--config", kilnConfig, "--feature", "werror=1", "-j", tostring(host.cores()), "--progress", "plain" }
+		for (word in string.gmatch(kilnArgs, "%S+")) {
+			table.insert(argv, word)
+		}
+		if (rapidjsonDir != "") {
+			table.insert(argv, "--dependency")
+			table.insert(argv, "rapidjson=" .. rapidjsonDir)
+		}
+		if (hamrDir != "") {
+			table.insert(argv, "--dependency")
+			table.insert(argv, "hamr=" .. hamrDir)
+		}
+		ctx:run(argv)
+	},
+})
+
+hamr.tests(suite, "tests", {
+	doc = "The suite, each case in its own worker process.",
+	needs = { "build" },
+	binary = binDir .. "/lantern_tests",
+	env = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1" },
+	stepTimeout = 300,
+	budget = 20,
+	paths = { "core/**", "tests/**" },
+})

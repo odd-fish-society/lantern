@@ -1,0 +1,30 @@
+// Lantern's Kiln workspace. RapidJSON (the doc model's JSON) and hamr (the
+// suite's test library) are dependencies with a wrapper plugin each: Kiln
+// fetches them at the commits below into .kiln/store and links them at
+// .kiln/deps/<name> (`--dependency hamr=<dir>` builds against your own
+// checkout instead).
+//
+//     kiln build lantern_tests                          the suite, at .kiln/out/linux-release/bin/lantern_tests
+//     kiln build lantern_tests --config dev-asan-ubsan  with the sanitizers
+//
+// A workspace that includes this one and has a rapidjson or hamr plugin of
+// its own uses that one instead, and fetches nothing for it.
+
+workspace "lantern" {
+    kiln_version = ">=0.6",
+    strict_globs = true,
+    cpp_std = "c++20",
+    default_config = "release",
+}
+
+// RapidJSON: the doc model's JSON forms.
+dependency "rapidjson" {
+    git = "https://github.com/Tencent/rapidjson.git",
+    commit = "24b5e7a8b27f42fa16b96fc70aade9106cf7102f",
+}
+
+// hamr 0.2.2: only its C++ test library, for the suite.
+dependency "hamr" {
+    git = "https://github.com/odd-fish-society/hamr.git",
+    commit = "6b2b37f869ab261d66ca952684d880d4a035f3c3",
+}

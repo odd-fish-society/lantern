@@ -1,0 +1,59 @@
+# Builds Lantern's suite with Kiln and runs it in each configuration it is
+# checked in: GCC release and dev, Clang release, and the address and
+# undefined-behaviour sanitizers, warnings as errors.
+#
+# Kiln fetches RapidJSON and hamr (the suite's test library) at the commits
+# kiln.workspace.cluau pins; the setup-kiln action caches them between runs.
+name: Linux
+
+# dev is where streams land and every push is checked. main moves only to a
+# dev commit that already passed here, so it is not checked again. A stream
+# runs it only when started by hand (Run workflow on the Actions tab).
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kiln:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gcc release,   config: release,        args: '' }
+          - { name: gcc dev,       config: dev,            args: '' }
+          - { name: clang release, config: release,        args: '--tool cxx=clang++ --tool cc=clang' }
+          - { name: ASan + UBSan,  config: dev-asan-ubsan, args: '' }
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: odd-fish-society/kiln/.github/actions/setup-kiln@v0.6.0
+        id: kiln
+        with:
+          version: 0.6.0
+
+      - name: Check the manifests
+        run: kiln check --defs "$(dirname "${{ steps.kiln.outputs.kiln }}")/../types/build.d.luau"
+
+      # The sanitizers' shadow memory does not fit beside the runner's
+      # default address randomisation.
+      - name: Reduce address randomisation
+        if: matrix.config == 'dev-asan-ubsan'
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Build
+        run: kiln build lantern_tests --config ${{ matrix.config }} ${{ matrix.args }} --feature werror=1 -j "$(nproc)" --progress plain
+
+      - name: Test
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: timeout 10m .kiln/out/linux-${{ matrix.config }}/bin/lantern_tests

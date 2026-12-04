@@ -57,6 +57,7 @@ const kCommandHelp: { [string]: string } = {
   --sections <file>     the manual's sections (a _sections.json)
   --dep <file>          a database the links may resolve in; repeatable
   --build <text>        the build the database records
+  --commit <sha>        the commit the database records (a project's build reads git's HEAD)
 ]],
 	check = [[usage: lantern check [options]
 
@@ -164,9 +165,17 @@ const produced = function(project: Project): { Entry } {
 // The project's database (its pages, fragments and producers) written to
 // `out`; the errors.
 const buildProject = function(project: Project, out: string, deps: { string }): { string } {
+	// The commit the docs were built from, when the project is a git
+	// checkout (a jj colocated one is).
+	let commit: string? = nil
+	const ok, result = pcall(process.run, { "git", "rev-parse", "HEAD" }, { stderr = "capture" })
+	if (ok && (result :: any).code == 0) { // allow-any: process.run's result
+		commit = (string.match((result :: any).output, "^(%x+)") :: string?) // allow-any: likewise
+	}
 	return buildLib.run({
 		project = project.name,
 		version = project.options.version,
+		commit = commit,
 		vocabulary = projectLib.vocabularyJson(project),
 		plugin = project.name,
 		out = out,
@@ -200,6 +209,7 @@ const cmdBuild = function(list: { string }): number {
 		errors = buildLib.run({
 			project = project != nil && (project :: Project).name || nil,
 			version = project != nil && (project :: Project).options.version || nil,
+			commit = args.options.commit,
 			vocabulary = project != nil && projectLib.vocabularyJson(project :: Project) || nil,
 			plugin = args.options.plugin,
 			out = args.options.out,

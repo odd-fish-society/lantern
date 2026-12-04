@@ -16,7 +16,7 @@ const project = lantern.project("lantern", {
 
 project:sections({
 	{ id = "guide", title = "Guide" },
-	{ id = "reference", title = "Reference" },
+	{ id = "reference", title = "In depth" },
 })
 project:pages("docs/manual/**/*.md")
 

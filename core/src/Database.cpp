@@ -39,6 +39,7 @@ namespace lantern::doc {
 		if (!file.Sections.empty() && !m_Sections.count(file.Project))
 			m_Sections.emplace(file.Project, std::move(file.Sections));
 		AddEntries(std::move(file.Entries), file.Project);
+		UpdateIndexPages();
 	}
 
 	void Database::Add(std::vector<Entry> entries)
@@ -46,6 +47,7 @@ namespace lantern::doc {
 		if (!m_HasDefault)
 			m_HasDefault = true;
 		AddEntries(std::move(entries), m_DefaultProject);
+		UpdateIndexPages();
 	}
 
 	void Database::AddEntries(std::vector<Entry> entries, const std::string& project)
@@ -114,6 +116,7 @@ namespace lantern::doc {
 		m_Projects.clear();
 		m_Vocabularies.clear();
 		m_Sections.clear();
+		m_IndexPages.clear();
 	}
 
 	bool Database::HasProject(std::string_view project) const
@@ -178,17 +181,18 @@ namespace lantern::doc {
 		return false;
 	}
 
-	std::vector<std::pair<std::string, const IndexPage*>> Database::IndexPages() const
+	void Database::UpdateIndexPages()
 	{
-		std::vector<std::pair<std::string, const IndexPage*>> out;
+		m_IndexPages.clear();
 		std::vector<std::string> projects;
 		for (const Reach& r : m_Projects)
 			projects.push_back(r.Project);
 		if (projects.empty())
 			projects.push_back(m_DefaultProject);
 		for (const std::string& project : projects)
-			for (const IndexPage& page : VocabularyOf(project).Indexes)
+			for (size_t at = 0; at < VocabularyOf(project).Indexes.size(); at++)
 			{
+				const IndexPage& page = VocabularyOf(project).Indexes[at];
 				// A page that would list nothing is left out.
 				bool any = false;
 				for (const Entry& e : m_Entries)
@@ -201,16 +205,23 @@ namespace lantern::doc {
 						break;
 				}
 				if (any)
-					out.push_back({ project == m_DefaultProject ? page.Id : Qualify(project, page.Id), &page });
+					m_IndexPages.push_back({ project == m_DefaultProject ? page.Id : Qualify(project, page.Id), project, at });
 			}
+	}
+
+	std::vector<std::pair<std::string, const IndexPage*>> Database::IndexPages() const
+	{
+		std::vector<std::pair<std::string, const IndexPage*>> out;
+		for (const IndexRef& ref : m_IndexPages)
+			out.push_back({ ref.Id, &VocabularyOf(ref.Project).Indexes[ref.At] });
 		return out;
 	}
 
 	const IndexPage* Database::FindIndex(std::string_view id) const
 	{
-		for (const auto& [pageId, page] : IndexPages())
-			if (pageId == id)
-				return page;
+		for (const IndexRef& ref : m_IndexPages)
+			if (ref.Id == id)
+				return &VocabularyOf(ref.Project).Indexes[ref.At];
 		return nullptr;
 	}
 

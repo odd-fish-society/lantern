@@ -127,8 +127,10 @@ function M.render(options: SiteOptions): (number, { string }) {
 		}
 		const name = db:displayName(e.id)
 		emit(e.id, name, md)
+		// In a combined site, another project's result says whose it is.
+		const label = if (e.project != nil && e.project != db:projects()[1].project) `{e.project} · {db:kindLabel(e.id)}` else db:kindLabel(e.id)
 		table.insert(search, "{\"i\":" .. native.jsonString(e.id) .. ",\"n\":" .. native.jsonString(e.name || "") .. ",\"d\":"
-			.. native.jsonString(name) .. ",\"c\":" .. native.jsonString(e.kind || "") .. ",\"k\":" .. native.jsonString(db:kindLabel(e.id))
+			.. native.jsonString(name) .. ",\"c\":" .. native.jsonString(e.kind || "") .. ",\"k\":" .. native.jsonString(label)
 			.. ",\"b\":" .. native.jsonString(e.brief || "") .. ",\"p\":" .. native.jsonString(db:sitePath(e.id)) .. "}")
 	}
 	util.writeFile(path.join(options.out, "search.json"), "[\n" .. table.concat(search, ",\n") .. "\n]\n")

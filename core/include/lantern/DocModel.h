@@ -355,6 +355,7 @@ namespace lantern::doc {
 		using Map = std::unordered_map<std::string, T, KeyHash, std::equal_to<>>;
 
 		void AddEntries(std::vector<Entry> entries, const std::string& project);
+		void UpdateIndexPages();
 
 		std::vector<Entry> m_Entries;
 		Map<size_t> m_Index;
@@ -367,6 +368,15 @@ namespace lantern::doc {
 		std::map<std::string, Vocabulary, std::less<>> m_Vocabularies;
 		std::map<std::string, std::vector<Section>, std::less<>> m_Sections;
 		std::vector<Section> m_NoSections;
+		// The index pages with something to list: their ids, projects and
+		// places in their vocabularies (no pointers: a Database moves).
+		struct IndexRef
+		{
+			std::string Id;
+			std::string Project;
+			size_t At = 0;
+		};
+		std::vector<IndexRef> m_IndexPages; // kept current by every add
 		Vocabulary m_General = Vocabulary::General();
 	};
 

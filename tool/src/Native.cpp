@@ -120,6 +120,7 @@ namespace lantern::tool {
 			opt("section", e.Section);
 			if (e.Order != 0)
 				SetInt(L, "order", e.Order);
+			opt("project", e.Project);
 		}
 
 		doc::Entry ToEntry(lua_State* L, int index)

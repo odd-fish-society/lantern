@@ -23,6 +23,7 @@ export type Entry = {
 export type Section = { id: string, title: string, order: number }
 
 export type DatabaseFile = {
+	project: string,
 	plugin: string,
 	build: string,
 	sections: { Section },

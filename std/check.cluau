@@ -26,7 +26,7 @@ const M = {}
 
 // Every entry the project declares, in declaration order: databases,
 // fragments, pages, producers. Unreadable inputs are findings.
-function M.gather(project: Project, findings: { string }): { Entry } {
+function M.gather(project: Project, findings: { string }, others: { string }?): { Entry } {
 	const entries: { Entry } = {}
 	const add = function(list: { Entry }) {
 		for (_, e in ipairs(list)) {
@@ -35,11 +35,17 @@ function M.gather(project: Project, findings: { string }): { Entry } {
 	}
 	for (_, pattern in ipairs(project.databasePatterns)) {
 		for (_, file in ipairs(fs.glob(pattern))) {
-			const ok, result = pcall(native.readDatabase, fs.read(file))
-			if (ok) {
-				add((result :: DatabaseFile).entries)
-			} else {
+			const text = fs.read(file)
+			const ok, result = pcall(native.readDatabase, text)
+			if (!ok) {
 				table.insert(findings, `{file}: {result}`)
+			} else if ((result :: DatabaseFile).project != "" && (result :: DatabaseFile).project != project.name) {
+				// Another project's database: link targets, not this gate's.
+				if (others != nil) {
+					table.insert(others :: { string }, text)
+				}
+			} else {
+				add((result :: DatabaseFile).entries)
 			}
 		}
 	}
@@ -91,7 +97,8 @@ function M.readBaseline(file: string): { string } {
 // with findings, 2 when the baseline cannot be written as asked).
 function M.run(project: Project, options: CheckOptions): ({ string }, string, number) {
 	const findings: { string } = {}
-	const entries = M.gather(project, findings)
+	const others: { string } = {}
+	const entries = M.gather(project, findings, others)
 	// What a producer could not read is a finding.
 	for (_, w in ipairs(project.warnings)) {
 		table.insert(findings, w)
@@ -100,6 +107,9 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 	const db = native.database()
 	db:addFile(native.writeDatabase({ project = project.name, vocabulary = projectLib.vocabularyJson(project), plugin = "", build = "", sections = {}, entries = {} }))
 	db:add(entries)
+	for (_, text in ipairs(others)) {
+		db:addFile(text)
+	}
 	for (_, id in ipairs(db:duplicates())) {
 		table.insert(findings, `{id}: defined twice`)
 	}

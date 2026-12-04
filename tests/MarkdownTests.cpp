@@ -5,6 +5,10 @@
 #include "hamr/test.h"
 #include "lantern/Markdown.h"
 
+#include <functional>
+#include <string>
+#include <vector>
+
 namespace lantern_markdown_tests {
 
 	using namespace lantern::md;
@@ -136,6 +140,198 @@ TEST_CASE("markdown: slugs")
 {
 	CHECK(Slug("Moving around the viewport") == "moving-around-the-viewport");
 	CHECK(Slug("  A/B -- mode!") == "a-b-mode");
+}
+
+TEST_CASE("markdown: a table needs as many header cells as alignment cells")
+{
+	Document doc = Parse("a | b | c\n--- | ---\n1 | 2 | 3");
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Kind == BlockKind::Paragraph);
+	REQUIRE(doc.Diagnostics.size() == 1);
+	CHECK(doc.Diagnostics[0].Line == 1);
+	// A '|' in prose over a rule is a paragraph and a rule, not a table.
+	doc = Parse("Pick a | b\n---");
+	REQUIRE(doc.Blocks.size() == 2);
+	CHECK(doc.Blocks[0].Kind == BlockKind::Paragraph);
+	CHECK(doc.Blocks[1].Kind == BlockKind::Rule);
+	CHECK(doc.Diagnostics.empty());
+	// Body rows take the header's width.
+	doc = Parse("a | b\n--- | ---\n1 | 2 | 3\n4 |");
+	REQUIRE(doc.Blocks.size() == 1);
+	REQUIRE(doc.Blocks[0].Rows.size() == 3);
+	CHECK(doc.Blocks[0].Rows[1].size() == 2);
+	CHECK(doc.Blocks[0].Rows[2].size() == 2);
+}
+
+TEST_CASE("markdown: only a list starting at 1 interrupts a paragraph")
+{
+	Document doc = Parse("Released in\n2024. Then more.");
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Kind == BlockKind::Paragraph);
+	doc = Parse("Steps:\n1. one\n2. two");
+	REQUIRE(doc.Blocks.size() == 2);
+	CHECK(doc.Blocks[1].Kind == BlockKind::List);
+	// At a block's start any number starts a list.
+	doc = Parse("2024. A list");
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Kind == BlockKind::List);
+	CHECK(doc.Blocks[0].Start == 2024);
+}
+
+TEST_CASE("markdown: link targets nest parentheses and drop titles")
+{
+	auto target = [](const char* text) {
+		const auto inlines = ParseInlines(text);
+		return inlines.size() >= 1 && inlines[0].Kind == InlineKind::Link ? inlines[0].Target : std::string("<none>");
+	};
+	CHECK(target("[w](https://en.wikipedia.org/wiki/Foo_(bar))") == "https://en.wikipedia.org/wiki/Foo_(bar)");
+	CHECK(target("[t](a.html \"Title (x)\")") == "a.html");
+	CHECK(target("[s](<a b.html>)") == "a b.html");
+	CHECK(target("[e](a\\)b)") == "a)b");
+	const auto rest = ParseInlines("[w](https://x/Foo_(bar)) after");
+	REQUIRE(rest.size() == 2);
+	CHECK(rest[1].Text == " after");
+	CHECK(IsSafeUrl("https://x"));
+	CHECK(IsSafeUrl("../type/Foo.html#a"));
+	CHECK(IsSafeUrl("#top"));
+	CHECK(IsSafeUrl("MAILTO:a@b.c"));
+	CHECK_FALSE(IsSafeUrl("javascript:alert(1)"));
+	CHECK_FALSE(IsSafeUrl("JavaScript:alert(1)"));
+	CHECK_FALSE(IsSafeUrl("data:text/html,x"));
+}
+
+TEST_CASE("markdown: three delimiters nest strong and emphasis")
+{
+	auto shape = [](const char* text) {
+		std::string out;
+		std::function<void(const std::vector<Inline>&)> walk = [&](const std::vector<Inline>& in) {
+			for (const Inline& i : in)
+			{
+				if (i.Kind == InlineKind::Text)
+					out += i.Text;
+				else
+				{
+					out += i.Kind == InlineKind::Strong ? "S(" : "E(";
+					walk(i.Children);
+					out += ")";
+				}
+			}
+		};
+		walk(ParseInlines(text));
+		return out;
+	};
+	CHECK(shape("***both***") == "E(S(both))");
+	CHECK(shape("***a** b*") == "E(S(a) b)");
+	CHECK(shape("***a* b**") == "S(E(a) b)");
+	CHECK(shape("**a** and *b*") == "S(a) and E(b)");
+	CHECK(shape("___x___") == "E(S(x))");
+}
+
+TEST_CASE("markdown: heading anchors are unique and keep non-ASCII letters")
+{
+	CHECK(Slug("Über straße") == "über-straße");
+	CHECK(Slug("Привет мир") == "привет-мир");
+	CHECK(Slug("日本語") == "日本語");
+	CHECK(Slug("— —") == "section");
+	CHECK(Slug("a—b") == "a-b");
+	const Document doc = Parse("# Usage\n\n## Usage\n\n> ## Usage\n\n# Usage 1\n\n# Ünïcode");
+	const auto outline = Outline(doc);
+	REQUIRE(outline.size() == 5);
+	CHECK(outline[0].Anchor == "usage");
+	CHECK(outline[1].Anchor == "usage-1");
+	CHECK(outline[2].Anchor == "usage-2");
+	CHECK(outline[3].Anchor == "usage-1-1");
+	CHECK(outline[4].Anchor == "ünïcode");
+	CHECK(outline[2].Line == 5);
+	CHECK(doc.Blocks[0].Anchor == "usage");
+}
+
+TEST_CASE("markdown: entities decode, autolinks link")
+{
+	auto inlines = ParseInlines("a &amp; b &mdash; &#65;&#x42; &bogus; &");
+	REQUIRE(inlines.size() == 1);
+	CHECK(inlines[0].Text == "a & b — AB &bogus; &");
+	inlines = ParseInlines("see <https://example.com/a?b=1> or <mailto:a@b.c>, not <glm::vec3>");
+	REQUIRE(inlines.size() == 5);
+	CHECK(inlines[1].Kind == InlineKind::Link);
+	CHECK(inlines[1].Target == "https://example.com/a?b=1");
+	CHECK(inlines[3].Kind == InlineKind::Link);
+	CHECK(PlainText(inlines[3].Children) == "a@b.c");
+	CHECK(inlines[4].Text == ", not <glm::vec3>");
+	// Inside code an entity is text.
+	inlines = ParseInlines("`&amp;`");
+	REQUIRE(inlines.size() == 1);
+	CHECK(inlines[0].Text == "&amp;");
+}
+
+TEST_CASE("markdown: callouts are GitHub's five kinds; another is a plain quote")
+{
+	Document doc = Parse("> [!IMPORTANT]\n> Read this.");
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Info == "important");
+	doc = Parse("> [!DANGER]\n> Read this.");
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Info.empty());
+	REQUIRE(doc.Diagnostics.size() == 1);
+	CHECK(doc.Diagnostics[0].Line == 1);
+	REQUIRE(doc.Blocks[0].Children.size() == 1);
+	CHECK(PlainText(doc.Blocks[0].Children[0].Inlines) == "[!DANGER] Read this.");
+}
+
+TEST_CASE("markdown: a quote's paragraph continues on a line without '>'")
+{
+	Document doc = Parse("> first\nsecond\n\nafter");
+	REQUIRE(doc.Blocks.size() == 2);
+	REQUIRE(doc.Blocks[0].Children.size() == 1);
+	CHECK(PlainText(doc.Blocks[0].Children[0].Inlines) == "first second");
+	// A new block ends the quote.
+	doc = Parse("> first\n- item");
+	REQUIRE(doc.Blocks.size() == 2);
+	CHECK(doc.Blocks[1].Kind == BlockKind::List);
+}
+
+TEST_CASE("markdown: blocks know their lines; an unclosed fence is a diagnostic")
+{
+	const Document doc = Parse("# T\n\npara\ngraph\n\n- a\n- b\n\n```\ncode");
+	REQUIRE(doc.Blocks.size() == 4);
+	CHECK(doc.Blocks[0].Line == 1);
+	CHECK(doc.Blocks[1].Line == 3);
+	CHECK(doc.Blocks[2].Line == 6);
+	CHECK(doc.Blocks[2].Children[1].Line == 7);
+	CHECK(doc.Blocks[3].Line == 9);
+	REQUIRE(doc.Diagnostics.size() == 1);
+	CHECK(doc.Diagnostics[0].Line == 9);
+}
+
+TEST_CASE("markdown: doc links are collected outside code, anchors split off")
+{
+	const Document doc = Parse("[[a]] `[[b]]`\n\n| x |\n|---|\n| [[c#h|C]] |\n\n- [[d]]");
+	const auto links = DocLinks(doc);
+	REQUIRE(links.size() == 3);
+	CHECK(links[0] == "a");
+	CHECK(links[1] == "c#h");
+	CHECK(links[2] == "d");
+	CHECK(SplitAnchor("c#h").first == "c");
+	CHECK(SplitAnchor("c#h").second == "h");
+	CHECK(SplitAnchor("c").second.empty());
+}
+
+TEST_CASE("markdown: code spans and fences for generated text read back as the text")
+{
+	CHECK(CodeSpan("a") == "`a`");
+	CHECK(CodeSpan("a`b") == "``a`b``");
+	CHECK(CodeSpan("`") == "`` ` ``");
+	for (const char* text : { "a", "a`b", "`", "``x``", "x `` y" })
+	{
+		const auto inlines = ParseInlines(CodeSpan(text));
+		REQUIRE(inlines.size() == 1);
+		CHECK(inlines[0].Kind == InlineKind::Code);
+		CHECK(inlines[0].Text == text);
+	}
+	const Document doc = Parse(CodeFence("a\n```\nb", "luau"));
+	REQUIRE(doc.Blocks.size() == 1);
+	CHECK(doc.Blocks[0].Text == "a\n```\nb");
+	CHECK(doc.Blocks[0].Info == "luau");
 }
 
 } // namespace lantern_markdown_tests

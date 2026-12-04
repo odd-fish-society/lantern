@@ -49,7 +49,7 @@ namespace lantern_doc_model_tests {
 		});
 		CHECK(c.Brief == "Scales the light by 0.5 (e.g. a dim bulb).");
 		CHECK(c.Body.rfind("It falls off\nwith distance.\n\nA second paragraph.", 0) == 0);
-		CHECK(c.Body.find("**Example**\n\nlight.Intensity = 2") != std::string::npos);
+		CHECK(c.Body.find("**Example**\n\n```\nlight.Intensity = 2\n```") != std::string::npos);
 		REQUIRE(c.SeeAlso.size() == 1);
 		CHECK(c.SeeAlso[0] == "cvar:r.exposure.ev100");
 		CHECK(c.Deprecated == "Use Intensity instead.");
@@ -239,7 +239,87 @@ namespace lantern_doc_model_tests {
 		CHECK(doc::SitePath("type:Foo") == "type/Foo.html");
 		CHECK(doc::SitePath("page:editor/viewport") == "manual/editor/viewport.html");
 		CHECK(doc::SitePath("index:cvars") == "index/cvars.html");
-		CHECK(doc::SitePath("cmd:a b/c") == "cmd/a_b_c.html");
+		CHECK(doc::SitePath("cmd:a b/c") == "cmd/a~20b~2Fc.html");
+		CHECK(doc::SitePath("member:Foo.Bar_baz") == "member/Foo.Bar_baz.html");
+	}
+
+	TEST_CASE("docs: two ids never share a site path, and no page leaves its folder")
+	{
+		CHECK(doc::SitePath("type:Foo<Bar>") != doc::SitePath("type:Foo_Bar_"));
+		CHECK(doc::SitePath("type:Foo<Bar>") == "type/Foo~3CBar~3E.html");
+		CHECK(doc::SitePath("type:a~b") == "type/a~7Eb.html");
+		CHECK(doc::SitePath("page:../../evil") == "manual/~2E~2E/~2E~2E/evil.html");
+		CHECK(doc::SitePath("page:a//b") == "manual/a/~/b.html");
+		CHECK(doc::SitePath("page:/abs") == "manual/~/abs.html");
+		CHECK(doc::SitePath("page:./x") == "manual/~2E/x.html");
+	}
+
+	TEST_CASE("docs: a brief never ends inside code or a doc link")
+	{
+		CHECK(doc::FirstSentence("Calls `Foo.Bar. baz` once. Then more.") == "Calls `Foo.Bar. baz` once.");
+		CHECK(doc::FirstSentence("See [[page:a. b]] here. More.") == "See [[page:a. b]] here.");
+		CHECK(doc::FirstSentence("An `unclosed. tick") == "An `unclosed.");
+		CHECK(doc::ParseComment({ "Runs ``a ` b. c`` first. Second." }).Brief == "Runs ``a ` b. c`` first.");
+	}
+
+	TEST_CASE("docs: an example is fenced code unless its author fenced it")
+	{
+		const doc::Comment plain = doc::ParseComment({ "Spawns.", "@example", "local a = 1", "local b = 2" });
+		CHECK(plain.Body == "**Example**\n\n```\nlocal a = 1\nlocal b = 2\n```");
+		const doc::Comment fenced = doc::ParseComment({ "Spawns.", "@example", "```luau", "local a = 1", "```" });
+		CHECK(fenced.Body == "**Example**\n\n```luau\nlocal a = 1\n```");
+		// A backtick run inside the code gets a longer fence.
+		const doc::Comment ticks = doc::ParseComment({ "Quotes.", "@example", "print(```)" });
+		CHECK(ticks.Body == "**Example**\n\n````\nprint(```)\n````");
+	}
+
+	TEST_CASE("docs: readers refuse a newer schema")
+	{
+		std::vector<doc::Entry> entries;
+		std::string error;
+		CHECK_FALSE(doc::ReadEntriesJson(R"({"schema": 99, "entries": []})", entries, error));
+		CHECK(error.find("99") != std::string::npos);
+		doc::DatabaseFile db;
+		CHECK_FALSE(doc::ReadDatabaseJson(R"({"schema": 2, "entries": []})", db, error));
+		CHECK_FALSE(doc::ReadDatabaseJson(R"({"schema": "1", "entries": []})", db, error));
+		CHECK(doc::ReadDatabaseJson(R"({"schema": 1, "entries": []})", db, error));
+		CHECK(doc::ReadEntriesJson(R"({"entries": []})", entries, error));
+	}
+
+	TEST_CASE("docs: a hexadecimal default keeps its digit f")
+	{
+		doc::Entry e;
+		e.Id = "cvar:a.mask";
+		e.Kind = "cvar";
+		e.Name = "a.mask";
+		e.Default = "0x1f";
+		doc::Database db;
+		db.Add({ e });
+		CHECK(doc::PageMarkdown(e, db).find("`0x1f`") != std::string::npos);
+		e.Default = "0.5f";
+		CHECK(doc::PageMarkdown(e, db).find("`0.5`") != std::string::npos);
+		e.Default = "0xFFf";
+		CHECK(doc::PageMarkdown(e, db).find("`0xFFf`") != std::string::npos);
+	}
+
+	TEST_CASE("docs: links inside code are not links; an anchor is not part of the id")
+	{
+		const auto ids = doc::LinkIds("Use [[type:A]] and `[[type:B]]`.\n\n```\n[[type:C]]\n```\n\n[[type:D#properties|D]]");
+		REQUIRE(ids.size() == 2);
+		CHECK(ids[0] == "type:A");
+		CHECK(ids[1] == "type:D");
+	}
+
+	TEST_CASE("docs: a default with a backtick is still one code span")
+	{
+		doc::Entry e;
+		e.Id = "cvar:a.tick";
+		e.Kind = "cvar";
+		e.Name = "a.tick";
+		e.Default = "\"`\"";
+		doc::Database db;
+		db.Add({ e });
+		CHECK(doc::PageMarkdown(e, db).find("| Default | `` ` `` |") != std::string::npos);
 	}
 
 	TEST_CASE("docs: an entry's page carries its kind, text, facts, values and links")

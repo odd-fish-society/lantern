@@ -10,6 +10,7 @@
 // and their labels are still a built-in table here.
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -60,7 +61,9 @@ namespace lantern::doc {
 	bool ReadDatabaseJson(std::string_view json, DatabaseFile& out, std::string& error);
 	bool ReadSectionsJson(std::string_view json, std::vector<Section>& out, std::string& error);
 
-	// The `[[id]]` / `[[id|label]]` links of a Markdown text (the ids).
+	// The `[[id]]` / `[[id|label]]` / `[[id#anchor]]` links of a Markdown
+	// text, as the parser reads them (a link inside code is code): the ids,
+	// without their anchors.
 	std::vector<std::string> LinkIds(std::string_view markdown);
 
 	// The user doc of a declaration: the `///` lines of the comment block
@@ -81,13 +84,15 @@ namespace lantern::doc {
 	// Splits the user doc into the brief (its first sentence) and the body
 	// (the rest, paragraphs kept), and reads the trailing tags: `@see <id>`,
 	// `@deprecated <text>`, `@example` (the lines after it become an
-	// "Example" section of the body).
+	// "Example" section of the body, fenced as code unless they are).
 	Comment ParseComment(const std::vector<std::string>& docLines);
 
 	// The first sentence of a text: up to the first '.', '!' or '?' followed
-	// by whitespace or the end (a decimal point or "e.g." does not end it).
+	// by whitespace or the end (a decimal point, "e.g.", or a '.' inside a
+	// code span or a doc link does not end it).
 	std::string FirstSentence(std::string_view text);
 
+	// The readers refuse a document whose "schema" is newer than they know.
 	std::string WriteEntriesJson(const std::vector<Entry>& entries);
 	bool ReadEntriesJson(std::string_view json, std::vector<Entry>& out, std::string& error);
 
@@ -111,8 +116,19 @@ namespace lantern::doc {
 		std::vector<const Entry*> Search(std::string_view query, size_t limit, std::string_view kindPrefix = {}) const;
 
 	private:
+		// Lookups by a string_view without a copy of the key.
+		struct KeyHash
+		{
+			using is_transparent = void;
+			size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+		};
+		template <typename T>
+		using Map = std::unordered_map<std::string, T, KeyHash, std::equal_to<>>;
+
 		std::vector<Entry> m_Entries;
-		std::unordered_map<std::string, size_t> m_Index;
+		Map<size_t> m_Index;
+		Map<std::vector<size_t>> m_Children;  // owner name -> its child entries, in order
+		Map<std::vector<size_t>> m_Backlinks; // id -> the entries linking it, in order
 		std::vector<std::string> m_Duplicates;
 	};
 
@@ -151,7 +167,9 @@ namespace lantern::doc {
 	std::string IndexMarkdown(std::string_view id, const Database& db);
 	// An id's page in a site, relative to the site root:
 	// `type:Foo` -> "type/Foo.html", `page:a/b` -> "manual/a/b.html",
-	// `index:cvars` -> "index/cvars.html", "home" -> "index.html".
+	// `index:cvars` -> "index/cvars.html", "home" -> "index.html". Distinct
+	// ids get distinct paths (a byte outside letters, digits and ".-_" is
+	// "~XX"), and none leads outside its kind's folder.
 	std::string SitePath(std::string_view id);
 	// The home page: `title` as its heading, `intro`, then each section's
 	// pages, then the indexes.

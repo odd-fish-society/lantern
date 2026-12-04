@@ -49,10 +49,15 @@ namespace lantern::html {
 		m_Root = RootFor(doc::SitePath(id));
 	}
 
-	std::string Renderer::Href(std::string_view id) const { return m_Root + doc::SitePath(id); }
-
-	bool Renderer::Resolves(std::string_view id) const
+	std::string Renderer::Href(std::string_view target) const
 	{
+		const auto [id, anchor] = md::SplitAnchor(target);
+		return m_Root + doc::SitePath(id) + (anchor.empty() ? std::string() : "#" + std::string(anchor));
+	}
+
+	bool Renderer::Resolves(std::string_view target) const
+	{
+		const std::string_view id = md::SplitAnchor(target).first;
 		if (id == "home" || m_Db.Find(id))
 			return true;
 		for (const auto& page : doc::IndexPages())
@@ -61,8 +66,9 @@ namespace lantern::html {
 		return false;
 	}
 
-	std::string Renderer::LabelOf(std::string_view id) const
+	std::string Renderer::LabelOf(std::string_view target) const
 	{
+		const std::string_view id = md::SplitAnchor(target).first;
 		if (id == "home")
 			return "Home";
 		for (const auto& page : doc::IndexPages())
@@ -84,18 +90,40 @@ namespace lantern::html {
 			case K::Emphasis: out += "<em>" + Inlines(in.Children) + "</em>"; break;
 			case K::Strong: out += "<strong>" + Inlines(in.Children) + "</strong>"; break;
 			case K::Code: out += "<code>" + Escape(in.Text) + "</code>"; break;
-			case K::Link: out += "<a href=\"" + Escape(in.Target) + "\">" + Inlines(in.Children) + "</a>"; break;
-			case K::Image: out += "<img src=\"" + Escape(in.Target) + "\" alt=\"" + Escape(in.Text) + "\">"; break;
+			case K::Link:
+				if (md::IsSafeUrl(in.Target))
+					out += "<a href=\"" + Escape(in.Target) + "\">" + Inlines(in.Children) + "</a>";
+				else
+				{
+					m_Errors.push_back(m_CurrentPage + ": the link target " + in.Target + " is not a path or an http(s), mailto or ftp url");
+					out += Inlines(in.Children);
+				}
+				break;
+			case K::Image:
+				if (md::IsSafeUrl(in.Target))
+					out += "<img src=\"" + Escape(in.Target) + "\" alt=\"" + Escape(in.Text) + "\">";
+				else
+				{
+					m_Errors.push_back(m_CurrentPage + ": the image source " + in.Target + " is not a path or an http(s) url");
+					out += Escape(in.Text);
+				}
+				break;
 			case K::DocLink:
 			{
 				const std::string label = in.Text.empty() ? LabelOf(in.Target) : in.Text;
-				if (Resolves(in.Target))
-					out += "<a href=\"" + Escape(Href(in.Target)) + "\">" + Escape(label) + "</a>";
-				else
+				const auto [id, anchor] = md::SplitAnchor(in.Target);
+				if (!Resolves(id))
 				{
 					m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no doc entry");
 					out += "<a class=\"dead\" title=\"no such page\">" + Escape(label) + "</a>";
 				}
+				else if (!anchor.empty() && m_Anchors && !HasAnchor(id, anchor))
+				{
+					m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no heading of its page");
+					out += "<a href=\"" + Escape(Href(id)) + "\">" + Escape(label) + "</a>";
+				}
+				else
+					out += "<a href=\"" + Escape(Href(in.Target)) + "\">" + Escape(label) + "</a>";
 				break;
 			}
 			}
@@ -118,15 +146,22 @@ namespace lantern::html {
 			{
 				spans.clear();
 				state = highlight(line, state, spans);
-				int col = 0;
+				// A highlighter's runs are clamped to the line, and a run that
+				// starts before the previous one ended is skipped: every byte
+				// of the line is written once, whatever the highlighter says.
+				size_t col = 0;
 				for (const Span& s : spans)
 				{
-					out += Escape(line.substr(col, s.Start - col));
-					const std::string text = Escape(line.substr(s.Start, s.Length));
+					if (s.Start < 0 || s.Length <= 0 || (size_t)s.Start < col || (size_t)s.Start >= line.size())
+						continue;
+					const size_t start = (size_t)s.Start;
+					const size_t length = std::min((size_t)s.Length, line.size() - start);
+					out += Escape(std::string_view(line).substr(col, start - col));
+					const std::string text = Escape(std::string_view(line).substr(start, length));
 					out += !s.Class.empty() ? "<span class=\"" + std::string(s.Class) + "\">" + text + "</span>" : text;
-					col = s.Start + s.Length;
+					col = start + length;
 				}
-				out += Escape(line.substr(std::min<size_t>(col, line.size())));
+				out += Escape(std::string_view(line).substr(col));
 			}
 			else
 				out += Escape(line);
@@ -150,7 +185,8 @@ namespace lantern::html {
 			{
 				const int level = std::clamp(b.Level, 1, 6);
 				const std::string tag = "h" + std::to_string(level);
-				out += "<" + tag + " id=\"" + md::Slug(md::PlainText(b.Inlines)) + "\">" + Inlines(b.Inlines) + "</" + tag + ">\n";
+				const std::string anchor = b.Anchor.empty() ? md::Slug(md::PlainText(b.Inlines)) : b.Anchor;
+				out += "<" + tag + " id=\"" + Escape(anchor) + "\">" + Inlines(b.Inlines) + "</" + tag + ">\n";
 				break;
 			}
 			case K::Paragraph:
@@ -201,7 +237,21 @@ namespace lantern::html {
 		return out;
 	}
 
-	std::string Renderer::Page(std::string_view markdown) { return Blocks(md::Parse(markdown).Blocks); }
+	std::string Renderer::Page(std::string_view markdown)
+	{
+		const md::Document doc = md::Parse(markdown);
+		for (const md::Diagnostic& d : doc.Diagnostics)
+			m_Errors.push_back(m_CurrentPage + ":" + std::to_string(d.Line) + ": " + d.Message);
+		return Blocks(doc.Blocks);
+	}
+
+	void Renderer::SetAnchors(AnchorsOf anchors) { m_Anchors = std::move(anchors); }
+
+	bool Renderer::HasAnchor(std::string_view id, std::string_view anchor) const
+	{
+		const std::vector<std::string> anchors = m_Anchors(id);
+		return std::find(anchors.begin(), anchors.end(), anchor) != anchors.end();
+	}
 
 	std::string Renderer::Sidebar(const std::vector<doc::Section>& sections, std::string_view current) const
 	{

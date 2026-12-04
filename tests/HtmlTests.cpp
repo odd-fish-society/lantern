@@ -118,4 +118,51 @@ namespace lantern_html_tests {
 		CHECK(sidebar.find("Empty") == std::string::npos);
 	}
 
+	TEST_CASE("html: a highlighter's runs are clamped; every byte is written once")
+	{
+		const doc::Database db = Sample();
+		html::Renderer r(db, [](std::string_view) -> html::LineHighlighter {
+			return [](std::string_view, uint32_t, std::vector<html::Span>& spans) -> uint32_t {
+				spans.push_back({ 0, 3, "a" });  // "abc"
+				spans.push_back({ 1, 2, "b" });  // overlaps: skipped
+				spans.push_back({ 4, 99, "c" }); // runs past the end: clamped
+				spans.push_back({ 50, 1, "d" }); // past the end: skipped
+				spans.push_back({ -1, 2, "e" }); // negative: skipped
+				return 0;
+			};
+		});
+		r.BeginPage("page:start/intro");
+		const std::string out = r.Page("```x\nabc def\n```");
+		CHECK(out == "<pre><code class=\"language-x\"><span class=\"a\">abc</span> <span class=\"c\">def</span></code></pre>\n");
+	}
+
+	TEST_CASE("html: duplicate headings get unique ids; links may name an anchor")
+	{
+		const doc::Database db = Sample();
+		html::Renderer r(db);
+		r.SetAnchors([](std::string_view id) {
+			return id == "type:LightComponent" ? std::vector<std::string>{ "properties" } : std::vector<std::string>{};
+		});
+		r.BeginPage("page:start/intro");
+		const std::string out = r.Page("# A\n\n# A\n\n[[type:LightComponent#properties]] [[type:LightComponent#nope]] [[home#x|Home]]");
+		CHECK(out.find("<h1 id=\"a\">A</h1>\n<h1 id=\"a-1\">A</h1>") != std::string::npos);
+		CHECK(out.find("href=\"../../type/LightComponent.html#properties\">Light</a>") != std::string::npos);
+		CHECK(out.find("href=\"../../type/LightComponent.html\">Light</a>") != std::string::npos);
+		REQUIRE(r.Errors().size() == 2);
+		CHECK(r.Errors()[0].find("[[type:LightComponent#nope]] names no heading") != std::string::npos);
+		CHECK(r.Errors()[1].find("[[home#x]] names no heading") != std::string::npos);
+	}
+
+	TEST_CASE("html: an unsafe link is text and an error; a diagnostic is an error")
+	{
+		const doc::Database db = Sample();
+		html::Renderer r(db);
+		r.BeginPage("page:start/intro");
+		const std::string out = r.Page("[click](javascript:alert(1)) ![x](data:image/png,1)\n\n> [!DANGER]\n> x");
+		CHECK(out.find("javascript") == std::string::npos);
+		CHECK(out.find("<p>click x</p>") != std::string::npos);
+		REQUIRE(r.Errors().size() == 3);
+		CHECK(r.Errors()[0].rfind("page:start/intro:3: an unknown callout kind", 0) == 0);
+	}
+
 } // namespace lantern_html_tests

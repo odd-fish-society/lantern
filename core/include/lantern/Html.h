@@ -38,6 +38,10 @@ namespace lantern::html {
 	// function leaves the block plain.
 	using HighlighterFor = std::function<LineHighlighter(std::string_view info)>;
 
+	// The heading anchors of an id's page (md::Outline's), for checking a
+	// `[[id#anchor]]` link.
+	using AnchorsOf = std::function<std::vector<std::string>(std::string_view id)>;
+
 	// `&`, `<`, `>` and `"` as entities.
 	std::string Escape(std::string_view text);
 
@@ -56,18 +60,24 @@ namespace lantern::html {
 		// path places it (its links are relative to its folder).
 		void BeginPage(std::string_view id);
 
-		// Whether a doc link resolves: "home", an index page or an entry.
+		// Checks `[[id#anchor]]` links against the anchors of the target's
+		// page; without it an anchor is not checked.
+		void SetAnchors(AnchorsOf anchors);
+
+		// Whether a doc link resolves: "home", an index page or an entry
+		// (an `#anchor` after the id is not looked at).
 		bool Resolves(std::string_view id) const;
 		// The text of a link written without a label: the entry's display
 		// name, an index page's title, "Home"; the id itself when unknown.
 		std::string LabelOf(std::string_view id) const;
-		// The link to an id from the current page.
+		// The link to an id (and its `#anchor`) from the current page.
 		std::string Href(std::string_view id) const;
 
 		std::string Inlines(const std::vector<md::Inline>& inlines);
 		std::string Blocks(const std::vector<md::Block>& blocks, bool tight = false);
 		std::string Code(const md::Block& block);
-		// Parses `markdown` and renders its blocks.
+		// Parses `markdown` and renders its blocks; the parser's diagnostics
+		// are errors ("<page>:<line>: <message>").
 		std::string Page(std::string_view markdown);
 
 		// The navigation: each section's pages under its title (a section
@@ -75,13 +85,17 @@ namespace lantern::html {
 		// `current` is marked.
 		std::string Sidebar(const std::vector<doc::Section>& sections, std::string_view current) const;
 
-		// "<page>: the link [[id]] names no doc entry", one per dead link,
-		// in the order found (repeats included).
+		// "<page>: the link [[id]] names no doc entry", one per dead link
+		// (and one per unknown anchor, unsafe url or parser diagnostic), in
+		// the order found (repeats included).
 		const std::vector<std::string>& Errors() const { return m_Errors; }
 
 	private:
+		bool HasAnchor(std::string_view id, std::string_view anchor) const;
+
 		const doc::Database& m_Db;
 		HighlighterFor m_Highlight;
+		AnchorsOf m_Anchors;
 		std::vector<std::string> m_Errors;
 		std::string m_CurrentPage;
 		std::string m_Root;

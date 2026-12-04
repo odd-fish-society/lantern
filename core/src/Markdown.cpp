@@ -7,6 +7,14 @@ namespace lantern::md {
 
 	namespace {
 
+		// A source line: its text (tabs expanded) and its 1-based number.
+		struct SrcLine
+		{
+			std::string Text;
+			int No = 0;
+		};
+		using Lines = std::vector<SrcLine>;
+
 		bool IsBlank(std::string_view line)
 		{
 			return line.find_first_not_of(" \t\r") == std::string_view::npos;
@@ -227,215 +235,307 @@ namespace lantern::md {
 			return !aligns.empty();
 		}
 
-		bool IsTableStart(const std::vector<std::string>& lines, size_t i)
+		// A header row with a '|' over an alignment row: the two cell counts
+		// (a table only when they agree).
+		bool TableShape(const Lines& lines, size_t i, size_t& header, size_t& delimiter)
 		{
 			std::vector<Align> aligns;
-			return lines[i].find('|') != std::string::npos && i + 1 < lines.size() && IsTableDelimiter(lines[i + 1], aligns);
+			if (lines[i].Text.find('|') == std::string::npos || i + 1 >= lines.size() || !IsTableDelimiter(lines[i + 1].Text, aligns))
+				return false;
+			header = SplitRow(lines[i].Text).size();
+			delimiter = aligns.size();
+			return true;
 		}
 
-		bool StartsBlock(const std::vector<std::string>& lines, size_t i)
+		bool IsTableStart(const Lines& lines, size_t i)
+		{
+			size_t header = 0, delimiter = 0;
+			return TableShape(lines, i, header, delimiter) && header == delimiter;
+		}
+
+		// Whether lines[i] ends a paragraph that it would otherwise continue.
+		// An ordered list interrupts one only when it starts at 1, and an
+		// empty item never does (so a wrapped line starting "2024." stays
+		// text).
+		bool StartsBlock(const Lines& lines, size_t i)
 		{
 			char ch;
 			int length, level;
 			std::string info, text;
 			ListMarker marker;
-			const std::string& line = lines[i];
+			const std::string& line = lines[i].Text;
 			return IsFence(line, ch, length, info) || IsHeading(line, level, text) || IsRule(line) || IsQuote(line)
-				|| (IsListMarker(line, marker) && !IsBlank(line.substr(marker.ContentIndent < (int)line.size() ? marker.ContentIndent : line.size())))
+				|| (IsListMarker(line, marker) && (!marker.Ordered || marker.Start == 1)
+					&& !IsBlank(std::string_view(line).substr(marker.ContentIndent < (int)line.size() ? marker.ContentIndent : line.size())))
 				|| IsTableStart(lines, i);
 		}
 
-		void ParseBlocks(const std::vector<std::string>& lines, std::vector<Block>& out);
-
-		// A list starting at lines[i]; advances i past it.
-		Block ParseList(const std::vector<std::string>& lines, size_t& i, const ListMarker& first)
+		struct Parser
 		{
-			Block list;
-			list.Kind = BlockKind::List;
-			list.Ordered = first.Ordered;
-			list.Start = first.Start;
-			ListMarker marker = first;
-			while (i < lines.size())
+			std::vector<Diagnostic>& Diagnostics;
+
+			void Note(int line, std::string message) { Diagnostics.push_back({ line, std::move(message) }); }
+
+			// A row with a '|' over an alignment row whose cell counts differ:
+			// GitHub reads it as text, which is never what was meant.
+			void CheckTableShape(const Lines& lines, size_t i)
 			{
-				std::vector<std::string> body;
-				const std::string& head = lines[i];
-				body.push_back(marker.ContentIndent < (int)head.size() ? head.substr(marker.ContentIndent) : std::string());
-				i++;
-				bool sawBlank = false;
+				size_t header = 0, delimiter = 0;
+				if (TableShape(lines, i, header, delimiter) && header != delimiter && lines[i + 1].Text.find('|') != std::string::npos)
+					Note(lines[i].No, "a table's header row has " + std::to_string(header) + " cells but its alignment row has "
+							+ std::to_string(delimiter) + "; it reads as text");
+			}
+
+			// A list starting at lines[i]; advances i past it.
+			Block ParseList(const Lines& lines, size_t& i, const ListMarker& first)
+			{
+				Block list;
+				list.Kind = BlockKind::List;
+				list.Line = lines[i].No;
+				list.Ordered = first.Ordered;
+				list.Start = first.Start;
+				ListMarker marker = first;
 				while (i < lines.size())
 				{
-					const std::string& line = lines[i];
-					if (IsBlank(line))
-					{
-						sawBlank = true;
-						body.emplace_back();
-						i++;
-						continue;
-					}
-					if (IndentOf(line) >= marker.ContentIndent)
-					{
-						if (sawBlank)
-							list.Tight = false;
-						sawBlank = false;
-						body.push_back(Dedent(line, marker.ContentIndent));
-						i++;
-						continue;
-					}
-					ListMarker next;
-					if (IsListMarker(line, next))
-						break; // the next item, or another list
-					if (!sawBlank && !StartsBlock(lines, i))
-					{
-						body.push_back(Trim(line)); // a lazy paragraph continuation
-						i++;
-						continue;
-					}
-					break;
-				}
-				// Trailing blank lines belong to the gap, not the item.
-				while (!body.empty() && IsBlank(body.back()))
-					body.pop_back();
-				Block item;
-				item.Kind = BlockKind::ListItem;
-				ParseBlocks(body, item.Children);
-				list.Children.push_back(std::move(item));
-
-				if (i >= lines.size())
-					break;
-				ListMarker next;
-				if (!IsListMarker(lines[i], next) || !SameList(next, marker))
-					break;
-				if (i > 0 && IsBlank(lines[i - 1]))
-					list.Tight = false;
-				marker = next;
-			}
-			return list;
-		}
-
-		void ParseBlocks(const std::vector<std::string>& lines, std::vector<Block>& out)
-		{
-			size_t i = 0;
-			while (i < lines.size())
-			{
-				const std::string& line = lines[i];
-				if (IsBlank(line))
-				{
+					Lines body;
+					const SrcLine& head = lines[i];
+					body.push_back({ marker.ContentIndent < (int)head.Text.size() ? head.Text.substr(marker.ContentIndent) : std::string(), head.No });
+					const int itemLine = head.No;
 					i++;
-					continue;
-				}
-				char fenceChar;
-				int fenceLength, level;
-				std::string info, text;
-				if (IsFence(line, fenceChar, fenceLength, info))
-				{
-					const int indent = IndentOf(line);
-					Block code;
-					code.Kind = BlockKind::Code;
-					code.Info = info;
-					i++;
+					bool sawBlank = false;
 					while (i < lines.size())
 					{
-						const std::string& l = lines[i];
-						const std::string t = Trim(l);
-						if (IndentOf(l) <= 3 && t.size() >= (size_t)fenceLength && t.find_first_not_of(fenceChar) == std::string::npos)
+						const SrcLine& line = lines[i];
+						if (IsBlank(line.Text))
 						{
+							sawBlank = true;
+							body.push_back({ std::string(), line.No });
 							i++;
+							continue;
+						}
+						if (IndentOf(line.Text) >= marker.ContentIndent)
+						{
+							if (sawBlank)
+								list.Tight = false;
+							sawBlank = false;
+							body.push_back({ Dedent(line.Text, marker.ContentIndent), line.No });
+							i++;
+							continue;
+						}
+						ListMarker next;
+						if (IsListMarker(line.Text, next))
+							break; // the next item, or another list
+						if (!sawBlank && !StartsBlock(lines, i))
+						{
+							body.push_back({ Trim(line.Text), line.No }); // a lazy paragraph continuation
+							i++;
+							continue;
+						}
+						break;
+					}
+					// Trailing blank lines belong to the gap, not the item.
+					while (!body.empty() && IsBlank(body.back().Text))
+						body.pop_back();
+					Block item;
+					item.Kind = BlockKind::ListItem;
+					item.Line = itemLine;
+					ParseBlocks(body, item.Children);
+					list.Children.push_back(std::move(item));
+
+					if (i >= lines.size())
+						break;
+					ListMarker next;
+					if (!IsListMarker(lines[i].Text, next) || !SameList(next, marker))
+						break;
+					if (i > 0 && IsBlank(lines[i - 1].Text))
+						list.Tight = false;
+					marker = next;
+				}
+				return list;
+			}
+
+			void ParseBlocks(const Lines& lines, std::vector<Block>& out)
+			{
+				size_t i = 0;
+				while (i < lines.size())
+				{
+					const std::string& line = lines[i].Text;
+					const int lineNo = lines[i].No;
+					if (IsBlank(line))
+					{
+						i++;
+						continue;
+					}
+					char fenceChar;
+					int fenceLength, level;
+					std::string info, text;
+					if (IsFence(line, fenceChar, fenceLength, info))
+					{
+						const int indent = IndentOf(line);
+						Block code;
+						code.Kind = BlockKind::Code;
+						code.Line = lineNo;
+						code.Info = info;
+						i++;
+						bool closed = false;
+						while (i < lines.size())
+						{
+							const std::string& l = lines[i].Text;
+							const std::string t = Trim(l);
+							if (IndentOf(l) <= 3 && t.size() >= (size_t)fenceLength && t.find_first_not_of(fenceChar) == std::string::npos)
+							{
+								i++;
+								closed = true;
+								break;
+							}
+							code.Text += Dedent(l, indent);
+							code.Text += '\n';
+							i++;
+						}
+						if (!closed)
+							Note(lineNo, "a code fence that is never closed runs to the end of the text");
+						if (!code.Text.empty())
+							code.Text.pop_back();
+						out.push_back(std::move(code));
+						continue;
+					}
+					if (IsHeading(line, level, text))
+					{
+						Block heading;
+						heading.Kind = BlockKind::Heading;
+						heading.Line = lineNo;
+						heading.Level = level;
+						heading.Text = text;
+						heading.Inlines = ParseInlines(text);
+						out.push_back(std::move(heading));
+						i++;
+						continue;
+					}
+					if (IsRule(line))
+					{
+						Block rule;
+						rule.Kind = BlockKind::Rule;
+						rule.Line = lineNo;
+						out.push_back(rule);
+						i++;
+						continue;
+					}
+					if (IsQuote(line))
+					{
+						Lines inner;
+						while (i < lines.size())
+						{
+							if (IsQuote(lines[i].Text))
+							{
+								std::string l = lines[i].Text.substr(IndentOf(lines[i].Text) + 1);
+								if (!l.empty() && l[0] == ' ')
+									l.erase(l.begin());
+								inner.push_back({ std::move(l), lines[i].No });
+								i++;
+								continue;
+							}
+							// A lazy continuation: a line without '>' that
+							// carries on the quote's paragraph.
+							if (!IsBlank(lines[i].Text) && !inner.empty() && !IsBlank(inner.back().Text) && !StartsBlock(lines, i))
+							{
+								char ch;
+								int len;
+								std::string fenceInfo;
+								bool inFence = false;
+								for (const SrcLine& q : inner)
+									if (IsFence(q.Text, ch, len, fenceInfo))
+										inFence = !inFence;
+								if (!inFence)
+								{
+									inner.push_back({ Trim(lines[i].Text), lines[i].No });
+									i++;
+									continue;
+								}
+							}
 							break;
 						}
-						code.Text += Dedent(l, indent);
-						code.Text += '\n';
-						i++;
-					}
-					if (!code.Text.empty())
-						code.Text.pop_back();
-					out.push_back(std::move(code));
-					continue;
-				}
-				if (IsHeading(line, level, text))
-				{
-					Block heading;
-					heading.Kind = BlockKind::Heading;
-					heading.Level = level;
-					heading.Text = text;
-					heading.Inlines = ParseInlines(text);
-					out.push_back(std::move(heading));
-					i++;
-					continue;
-				}
-				if (IsRule(line))
-				{
-					Block rule;
-					rule.Kind = BlockKind::Rule;
-					out.push_back(rule);
-					i++;
-					continue;
-				}
-				if (IsQuote(line))
-				{
-					std::vector<std::string> inner;
-					while (i < lines.size() && IsQuote(lines[i]))
-					{
-						std::string l = lines[i].substr(IndentOf(lines[i]) + 1);
-						if (!l.empty() && l[0] == ' ')
-							l.erase(l.begin());
-						inner.push_back(std::move(l));
-						i++;
-					}
-					Block quote;
-					quote.Kind = BlockKind::Quote;
-					if (!inner.empty())
-					{
-						const std::string first = Trim(inner.front());
-						if (first.size() > 3 && first.rfind("[!", 0) == 0 && first.back() == ']')
+						Block quote;
+						quote.Kind = BlockKind::Quote;
+						quote.Line = lineNo;
+						if (!inner.empty())
 						{
-							for (size_t c = 2; c + 1 < first.size(); c++)
-								quote.Info += (char)std::tolower((unsigned char)first[c]);
-							inner.erase(inner.begin());
+							const std::string first = Trim(inner.front().Text);
+							if (first.size() > 3 && first.rfind("[!", 0) == 0 && first.back() == ']')
+							{
+								std::string kind;
+								for (size_t c = 2; c + 1 < first.size(); c++)
+									kind += (char)std::tolower((unsigned char)first[c]);
+								const auto& kinds = CalloutKinds();
+								if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end())
+								{
+									quote.Info = kind;
+									inner.erase(inner.begin());
+								}
+								else
+									Note(inner.front().No, "an unknown callout kind " + first
+											+ " (NOTE, TIP, IMPORTANT, WARNING or CAUTION); it reads as a plain quote");
+							}
 						}
+						ParseBlocks(inner, quote.Children);
+						out.push_back(std::move(quote));
+						continue;
 					}
-					ParseBlocks(inner, quote.Children);
-					out.push_back(std::move(quote));
-					continue;
-				}
-				ListMarker marker;
-				if (IsListMarker(line, marker))
-				{
-					out.push_back(ParseList(lines, i, marker));
-					continue;
-				}
-				if (IsTableStart(lines, i))
-				{
-					Block table;
-					table.Kind = BlockKind::Table;
-					IsTableDelimiter(lines[i + 1], table.Aligns);
-					auto addRow = [&](const std::string& l) {
-						std::vector<std::vector<Inline>> row;
-						for (const std::string& cell : SplitRow(l))
-							row.push_back(ParseInlines(cell));
-						row.resize(table.Aligns.size());
-						table.Rows.push_back(std::move(row));
-					};
-					addRow(lines[i]);
-					i += 2;
-					while (i < lines.size() && !IsBlank(lines[i]) && lines[i].find('|') != std::string::npos)
-						addRow(lines[i++]);
-					out.push_back(std::move(table));
-					continue;
-				}
-				// A paragraph: until a blank line or another block's start.
-				std::string paragraph = Trim(line);
-				i++;
-				while (i < lines.size() && !IsBlank(lines[i]) && !StartsBlock(lines, i))
-				{
-					paragraph += '\n';
-					paragraph += Trim(lines[i]);
+					ListMarker marker;
+					if (IsListMarker(line, marker))
+					{
+						out.push_back(ParseList(lines, i, marker));
+						continue;
+					}
+					if (IsTableStart(lines, i))
+					{
+						Block table;
+						table.Kind = BlockKind::Table;
+						table.Line = lineNo;
+						IsTableDelimiter(lines[i + 1].Text, table.Aligns);
+						auto addRow = [&](const std::string& l) {
+							std::vector<std::vector<Inline>> row;
+							for (const std::string& cell : SplitRow(l))
+								row.push_back(ParseInlines(cell));
+							// A body row has the header's cells: missing ones
+							// are empty, extra ones are dropped (GitHub's rule).
+							row.resize(table.Aligns.size());
+							table.Rows.push_back(std::move(row));
+						};
+						addRow(line);
+						i += 2;
+						while (i < lines.size() && !IsBlank(lines[i].Text) && lines[i].Text.find('|') != std::string::npos)
+							addRow(lines[i++].Text);
+						out.push_back(std::move(table));
+						continue;
+					}
+					// A paragraph: until a blank line or another block's start.
+					CheckTableShape(lines, i);
+					std::string paragraph = Trim(line);
 					i++;
+					while (i < lines.size() && !IsBlank(lines[i].Text) && !StartsBlock(lines, i))
+					{
+						CheckTableShape(lines, i);
+						paragraph += '\n';
+						paragraph += Trim(lines[i].Text);
+						i++;
+					}
+					Block p;
+					p.Kind = BlockKind::Paragraph;
+					p.Line = lineNo;
+					p.Text = paragraph;
+					p.Inlines = ParseInlines(paragraph);
+					out.push_back(std::move(p));
 				}
-				Block p;
-				p.Kind = BlockKind::Paragraph;
-				p.Text = paragraph;
-				p.Inlines = ParseInlines(paragraph);
-				out.push_back(std::move(p));
+			}
+		};
+
+		void WalkHeadings(std::vector<Block>& blocks, SlugSet& slugs)
+		{
+			for (Block& b : blocks)
+			{
+				if (b.Kind == BlockKind::Heading)
+					b.Anchor = slugs.Next(PlainText(b.Inlines));
+				WalkHeadings(b.Children, slugs);
 			}
 		}
 
@@ -514,21 +614,190 @@ namespace lantern::md {
 			return std::string_view::npos;
 		}
 
-		// `(target)` right after a ']' at `close`: the target and the ')' index.
+		// `(target)` or `(target "title")` right after a ']' at `close`: the
+		// target (backslash escapes removed) and the ')' index. Parentheses
+		// inside a target nest (`(https://en.wikipedia.org/wiki/Foo_(bar))`);
+		// `<...>` holds a target with spaces.
 		bool ParenTarget(std::string_view s, size_t close, std::string& target, size_t& end)
 		{
 			if (close + 1 >= s.size() || s[close + 1] != '(')
 				return false;
-			const size_t rparen = s.find(')', close + 2);
-			if (rparen == std::string_view::npos)
+			size_t j = close + 2;
+			auto skipSpace = [&] {
+				while (j < s.size() && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n'))
+					j++;
+			};
+			skipSpace();
+			std::string_view raw;
+			if (j < s.size() && s[j] == '<')
+			{
+				const size_t gt = s.find_first_of(">\n", j + 1);
+				if (gt == std::string_view::npos || s[gt] != '>')
+					return false;
+				raw = s.substr(j + 1, gt - j - 1);
+				j = gt + 1;
+			}
+			else
+			{
+				const size_t from = j;
+				int depth = 0;
+				while (j < s.size())
+				{
+					const char c = s[j];
+					if (c == '\\' && j + 1 < s.size())
+					{
+						j += 2;
+						continue;
+					}
+					if (c == '(')
+						depth++;
+					else if (c == ')')
+					{
+						if (depth == 0)
+							break;
+						depth--;
+					}
+					else if (c == ' ' || c == '\t' || c == '\n')
+						break;
+					j++;
+				}
+				if (depth != 0)
+					return false;
+				raw = s.substr(from, j - from);
+			}
+			skipSpace();
+			// A title after the url is dropped.
+			if (j < s.size() && (s[j] == '"' || s[j] == '\'' || s[j] == '('))
+			{
+				const char closeQuote = s[j] == '(' ? ')' : s[j];
+				size_t k = j + 1;
+				while (k < s.size() && s[k] != closeQuote)
+					k += s[k] == '\\' ? 2 : 1;
+				if (k >= s.size())
+					return false;
+				j = k + 1;
+				skipSpace();
+			}
+			if (j >= s.size() || s[j] != ')')
 				return false;
-			target = Trim(s.substr(close + 2, rparen - close - 2));
-			// A title ("...") after the url is dropped.
-			if (const size_t space = target.find(' '); space != std::string::npos)
-				target.resize(space);
-			if (target.size() >= 2 && target.front() == '<' && target.back() == '>')
-				target = target.substr(1, target.size() - 2);
-			end = rparen;
+			target.clear();
+			for (size_t k = 0; k < raw.size(); k++)
+			{
+				if (raw[k] == '\\' && k + 1 < raw.size() && std::ispunct((unsigned char)raw[k + 1]))
+					k++;
+				target += raw[k];
+			}
+			end = j;
+			return true;
+		}
+
+		// The next delimiter run of `ch` at or after `from` that can close
+		// (not after whitespace, not an intraword '_', not inside a code
+		// span): its index and length, or npos.
+		size_t NextCloser(std::string_view s, size_t from, char ch, size_t& run)
+		{
+			for (size_t i = from; i < s.size(); i++)
+			{
+				const char c = s[i];
+				if (c == '\\')
+				{
+					i++;
+					continue;
+				}
+				if (c == '`')
+				{
+					size_t r;
+					const size_t end = CodeSpanEnd(s, i, r);
+					if (end != std::string_view::npos)
+						i = end + r - 1;
+					else
+						i += r - 1;
+					continue;
+				}
+				if (c != ch)
+					continue;
+				run = 0;
+				while (i + run < s.size() && s[i + run] == ch)
+					run++;
+				if (i == from || std::isspace((unsigned char)s[i - 1])
+					|| (ch == '_' && i + run < s.size() && std::isalnum((unsigned char)s[i + run])))
+				{
+					i += run - 1;
+					continue;
+				}
+				return i;
+			}
+			return std::string_view::npos;
+		}
+
+		void AppendUtf8(std::string& out, uint32_t cp);
+
+		// A known entity reference at s[at] ('&'): its text, and its length.
+		bool Entity(std::string_view s, size_t at, std::string& text, size_t& length)
+		{
+			const size_t semi = s.find(';', at + 1);
+			if (semi == std::string_view::npos || semi - at > 33 || semi == at + 1)
+				return false;
+			const std::string_view name = s.substr(at + 1, semi - at - 1);
+			uint32_t cp = 0;
+			if (name[0] == '#')
+			{
+				const bool hex = name.size() > 1 && (name[1] == 'x' || name[1] == 'X');
+				const std::string_view digits = name.substr(hex ? 2 : 1);
+				if (digits.empty() || digits.size() > (hex ? 6u : 7u))
+					return false;
+				for (char c : digits)
+				{
+					if (!(hex ? std::isxdigit((unsigned char)c) : std::isdigit((unsigned char)c)))
+						return false;
+					cp = cp * (hex ? 16 : 10) + (uint32_t)(std::isdigit((unsigned char)c) ? c - '0' : (std::tolower((unsigned char)c) - 'a' + 10));
+				}
+				if (cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+					cp = 0xFFFD;
+			}
+			else
+			{
+				static constexpr std::pair<std::string_view, uint32_t> kNames[] = {
+					{ "amp", '&' }, { "lt", '<' }, { "gt", '>' }, { "quot", '"' }, { "apos", '\'' }, { "nbsp", 0xA0 },
+					{ "copy", 0xA9 }, { "reg", 0xAE }, { "trade", 0x2122 }, { "mdash", 0x2014 }, { "ndash", 0x2013 },
+					{ "hellip", 0x2026 }, { "laquo", 0xAB }, { "raquo", 0xBB }, { "ldquo", 0x201C }, { "rdquo", 0x201D },
+					{ "lsquo", 0x2018 }, { "rsquo", 0x2019 }, { "times", 0xD7 }, { "divide", 0xF7 }, { "plusmn", 0xB1 },
+					{ "deg", 0xB0 }, { "middot", 0xB7 }, { "bull", 0x2022 }, { "larr", 0x2190 }, { "uarr", 0x2191 },
+					{ "rarr", 0x2192 }, { "darr", 0x2193 }, { "harr", 0x2194 }, { "le", 0x2264 }, { "ge", 0x2265 },
+					{ "ne", 0x2260 }, { "asymp", 0x2248 }, { "infin", 0x221E }, { "sect", 0xA7 }, { "para", 0xB6 },
+					{ "euro", 0x20AC }, { "pound", 0xA3 }, { "yen", 0xA5 }, { "cent", 0xA2 }, { "micro", 0xB5 },
+					{ "shy", 0xAD }, { "zwj", 0x200D }, { "zwnj", 0x200C }, { "ensp", 0x2002 }, { "emsp", 0x2003 },
+					{ "thinsp", 0x2009 }, { "check", 0x2713 }, { "minus", 0x2212 },
+				};
+				for (const auto& [n, c] : kNames)
+					if (n == name)
+						cp = c;
+				if (cp == 0)
+					return false;
+			}
+			text.clear();
+			AppendUtf8(text, cp);
+			length = semi - at + 1;
+			return true;
+		}
+
+		// `<scheme:...>` at s[at] for a scheme a reader can follow (http,
+		// https, mailto, ftp): the url and the '>' index.
+		bool Autolink(std::string_view s, size_t at, std::string& url, size_t& end)
+		{
+			const size_t gt = s.find('>', at + 1);
+			if (gt == std::string_view::npos)
+				return false;
+			const std::string_view body = s.substr(at + 1, gt - at - 1);
+			if (body.find_first_of(" \t\n<") != std::string_view::npos)
+				return false;
+			bool scheme = false;
+			for (std::string_view prefix : { "http://", "https://", "mailto:", "ftp://" })
+				scheme |= body.size() > prefix.size() && body.substr(0, prefix.size()) == prefix;
+			if (!scheme)
+				return false;
+			url = std::string(body);
+			end = gt;
 			return true;
 		}
 
@@ -610,6 +879,38 @@ namespace lantern::md {
 					textStart = i;
 					continue;
 				}
+				if (c == '&')
+				{
+					std::string text;
+					size_t length = 0;
+					if (Entity(s, i, text, length))
+					{
+						flush(i);
+						PushText(out, text);
+						i += length;
+						textStart = i;
+						continue;
+					}
+				}
+				if (c == '<')
+				{
+					std::string url;
+					size_t end = 0;
+					if (Autolink(s, i, url, end))
+					{
+						flush(i);
+						Inline link;
+						link.Kind = InlineKind::Link;
+						link.Target = url;
+						Inline label;
+						label.Text = url.rfind("mailto:", 0) == 0 ? url.substr(7) : url;
+						link.Children.push_back(std::move(label));
+						out.push_back(std::move(link));
+						i = end + 1;
+						textStart = i;
+						continue;
+					}
+				}
 				if (c == '`')
 				{
 					size_t run;
@@ -682,6 +983,61 @@ namespace lantern::md {
 						run++;
 					const bool opens = i + run < s.size() && !std::isspace((unsigned char)s[i + run])
 						&& (c == '*' || i == 0 || !std::isalnum((unsigned char)s[i - 1]));
+					if (opens && run >= 3)
+					{
+						// Three or more: the first closer decides the nesting.
+						// `***a***` is emphasis around strong, `***a** b*`
+						// strong closes first inside emphasis, `***a* b**`
+						// emphasis closes first inside strong.
+						size_t closeRun = 0;
+						const size_t close = NextCloser(s, i + 3, c, closeRun);
+						if (close != std::string_view::npos)
+						{
+							Inline span;
+							size_t inner = 0, outerEnd = std::string_view::npos, outerLength = 0;
+							if (closeRun >= 3)
+							{
+								Inline strong;
+								strong.Kind = InlineKind::Strong;
+								ParseInto(s.substr(i + 3, close - i - 3), strong.Children);
+								span.Kind = InlineKind::Emphasis;
+								span.Children.push_back(std::move(strong));
+								flush(i);
+								out.push_back(std::move(span));
+								i = close + 3;
+								textStart = i;
+								continue;
+							}
+							size_t r = 0;
+							if (closeRun == 2)
+							{
+								span.Kind = InlineKind::Emphasis;
+								inner = 1;
+								outerLength = 1;
+								for (size_t from = close + 2; (outerEnd = NextCloser(s, from, c, r)) != std::string_view::npos; from = outerEnd + r)
+									if (r == 1 || r >= 3)
+										break;
+							}
+							else
+							{
+								span.Kind = InlineKind::Strong;
+								inner = 2;
+								outerLength = 2;
+								for (size_t from = close + 1; (outerEnd = NextCloser(s, from, c, r)) != std::string_view::npos; from = outerEnd + r)
+									if (r >= 2)
+										break;
+							}
+							if (outerEnd != std::string_view::npos)
+							{
+								flush(i);
+								ParseInto(s.substr(i + inner, outerEnd - i - inner), span.Children);
+								out.push_back(std::move(span));
+								i = outerEnd + outerLength;
+								textStart = i;
+								continue;
+							}
+						}
+					}
 					if (opens)
 					{
 						const size_t n = run >= 2 ? 2 : 1;
@@ -719,8 +1075,9 @@ namespace lantern::md {
 
 	Document Parse(std::string_view markdown)
 	{
-		std::vector<std::string> lines;
+		Lines lines;
 		size_t at = 0;
+		int no = 0;
 		while (at <= markdown.size())
 		{
 			const size_t nl = markdown.find('\n', at);
@@ -734,14 +1091,23 @@ namespace lantern::md {
 					expanded.append(4 - expanded.size() % 4, ' ');
 				else
 					expanded += c;
-			lines.push_back(std::move(expanded));
+			lines.push_back({ std::move(expanded), ++no });
 			if (nl == std::string_view::npos)
 				break;
 			at = nl + 1;
 		}
 		Document doc;
-		ParseBlocks(lines, doc.Blocks);
+		Parser parser{ doc.Diagnostics };
+		parser.ParseBlocks(lines, doc.Blocks);
+		SlugSet slugs;
+		WalkHeadings(doc.Blocks, slugs);
 		return doc;
+	}
+
+	const std::vector<std::string_view>& CalloutKinds()
+	{
+		static const std::vector<std::string_view> kKinds = { "note", "tip", "important", "warning", "caution" };
+		return kKinds;
 	}
 
 	std::string PlainText(const std::vector<Inline>& inlines)
@@ -761,23 +1127,231 @@ namespace lantern::md {
 		return out;
 	}
 
+	namespace {
+
+		// One UTF-8 sequence at s[i]: its code point and length (an invalid
+		// byte reads as U+FFFD, one byte long).
+		uint32_t DecodeUtf8(std::string_view s, size_t i, size_t& length)
+		{
+			const unsigned char b = (unsigned char)s[i];
+			int n = b < 0x80 ? 1 : (b >> 5) == 6 ? 2 : (b >> 4) == 14 ? 3 : (b >> 3) == 30 ? 4 : 0;
+			if (n == 0 || i + n > s.size())
+			{
+				length = 1;
+				return 0xFFFD;
+			}
+			uint32_t cp = n == 1 ? b : n == 2 ? (b & 0x1F) : n == 3 ? (b & 0x0F) : (b & 0x07);
+			for (int k = 1; k < n; k++)
+			{
+				const unsigned char c = (unsigned char)s[i + k];
+				if ((c >> 6) != 2)
+				{
+					length = 1;
+					return 0xFFFD;
+				}
+				cp = (cp << 6) | (c & 0x3F);
+			}
+			length = (size_t)n;
+			return cp;
+		}
+
+		void AppendUtf8(std::string& out, uint32_t cp)
+		{
+			if (cp < 0x80)
+				out += (char)cp;
+			else if (cp < 0x800)
+			{
+				out += (char)(0xC0 | (cp >> 6));
+				out += (char)(0x80 | (cp & 0x3F));
+			}
+			else if (cp < 0x10000)
+			{
+				out += (char)(0xE0 | (cp >> 12));
+				out += (char)(0x80 | ((cp >> 6) & 0x3F));
+				out += (char)(0x80 | (cp & 0x3F));
+			}
+			else
+			{
+				out += (char)(0xF0 | (cp >> 18));
+				out += (char)(0x80 | ((cp >> 12) & 0x3F));
+				out += (char)(0x80 | ((cp >> 6) & 0x3F));
+				out += (char)(0x80 | (cp & 0x3F));
+			}
+		}
+
+		// Punctuation and spacing outside ASCII (a separator in a slug).
+		bool IsWideSeparator(uint32_t cp)
+		{
+			return (cp >= 0x80 && cp <= 0xBF) || cp == 0xD7 || cp == 0xF7 || (cp >= 0x2000 && cp <= 0x2BFF)
+				|| (cp >= 0x3000 && cp <= 0x303F) || (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF0F) || cp == 0xFFFD;
+		}
+
+		// Lower case for the Latin-1, Latin Extended-A, Greek and Cyrillic
+		// capitals; every other code point as it is.
+		uint32_t LowerCase(uint32_t cp)
+		{
+			if ((cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3A9 && cp != 0x3A2) || (cp >= 0x410 && cp <= 0x42F))
+				return cp + 0x20;
+			if (cp >= 0x400 && cp <= 0x40F)
+				return cp + 0x50;
+			if (cp == 0x178)
+				return 0xFF;
+			if ((cp >= 0x100 && cp <= 0x137) || (cp >= 0x14A && cp <= 0x177))
+				return cp | 1;
+			if (((cp >= 0x139 && cp <= 0x148) || (cp >= 0x179 && cp <= 0x17E)) && (cp & 1))
+				return cp + 1;
+			return cp;
+		}
+
+		void VisitBlock(const Block& b, const std::function<void(const Inline&, const Block&)>& visit);
+
+		void VisitInlines(const std::vector<Inline>& inlines, const Block& b, const std::function<void(const Inline&, const Block&)>& visit)
+		{
+			for (const Inline& in : inlines)
+			{
+				visit(in, b);
+				VisitInlines(in.Children, b, visit);
+			}
+		}
+
+		void VisitBlock(const Block& b, const std::function<void(const Inline&, const Block&)>& visit)
+		{
+			VisitInlines(b.Inlines, b, visit);
+			for (const auto& row : b.Rows)
+				for (const auto& cell : row)
+					VisitInlines(cell, b, visit);
+			for (const Block& child : b.Children)
+				VisitBlock(child, visit);
+		}
+
+		void CollectHeadings(const std::vector<Block>& blocks, std::vector<Heading>& out)
+		{
+			for (const Block& b : blocks)
+			{
+				if (b.Kind == BlockKind::Heading)
+					out.push_back({ b.Level, b.Line, PlainText(b.Inlines), b.Anchor });
+				CollectHeadings(b.Children, out);
+			}
+		}
+
+	} // namespace
+
 	std::string Slug(std::string_view text)
 	{
 		std::string out;
 		bool dash = false;
-		for (char c : text)
+		for (size_t i = 0; i < text.size();)
 		{
-			if (std::isalnum((unsigned char)c))
+			size_t length = 1;
+			const uint32_t cp = DecodeUtf8(text, i, length);
+			i += length;
+			const bool word = cp < 0x80 ? std::isalnum((int)cp) != 0 : !IsWideSeparator(cp);
+			if (!word)
 			{
-				if (dash && !out.empty())
-					out += '-';
-				dash = false;
-				out += (char)std::tolower((unsigned char)c);
-			}
-			else
 				dash = true;
+				continue;
+			}
+			if (dash && !out.empty())
+				out += '-';
+			dash = false;
+			AppendUtf8(out, cp < 0x80 ? (uint32_t)std::tolower((int)cp) : LowerCase(cp));
 		}
+		return out.empty() ? std::string("section") : out;
+	}
+
+	std::string SlugSet::Next(std::string_view text)
+	{
+		const std::string base = Slug(text);
+		for (auto& [slug, count] : m_Used)
+			if (slug == base)
+			{
+				// "a" twice is "a", "a-1"; a heading literally "a 1" after
+				// them takes the next free one.
+				for (;;)
+				{
+					std::string next = base + "-" + std::to_string(++count);
+					bool taken = false;
+					for (const auto& used : m_Used)
+						taken |= used.first == next;
+					if (!taken)
+					{
+						m_Used.push_back({ next, 0 });
+						return next;
+					}
+				}
+			}
+		m_Used.push_back({ base, 0 });
+		return base;
+	}
+
+	std::vector<Heading> Outline(const Document& doc)
+	{
+		std::vector<Heading> out;
+		CollectHeadings(doc.Blocks, out);
 		return out;
+	}
+
+	void ForEachInline(const Document& doc, const std::function<void(const Inline&, const Block&)>& visit)
+	{
+		for (const Block& b : doc.Blocks)
+			VisitBlock(b, visit);
+	}
+
+	std::vector<std::string> DocLinks(const Document& doc)
+	{
+		std::vector<std::string> out;
+		ForEachInline(doc, [&](const Inline& in, const Block&) {
+			if (in.Kind == InlineKind::DocLink)
+				out.push_back(in.Target);
+		});
+		return out;
+	}
+
+	namespace {
+		size_t LongestRun(std::string_view text, char c)
+		{
+			size_t longest = 0, run = 0;
+			for (char ch : text)
+			{
+				run = ch == c ? run + 1 : 0;
+				longest = std::max(longest, run);
+			}
+			return longest;
+		}
+	}
+
+	std::string CodeSpan(std::string_view text)
+	{
+		const std::string fence(LongestRun(text, '`') + 1, '`');
+		const bool pad = !text.empty() && (text.front() == '`' || text.back() == '`');
+		return fence + (pad ? " " : "") + std::string(text) + (pad ? " " : "") + fence;
+	}
+
+	std::string CodeFence(std::string_view code, std::string_view info)
+	{
+		const std::string fence(std::max<size_t>(3, LongestRun(code, '`') + 1), '`');
+		return fence + std::string(info) + "\n" + std::string(code) + "\n" + fence;
+	}
+
+	std::pair<std::string_view, std::string_view> SplitAnchor(std::string_view target)
+	{
+		const size_t hash = target.find('#');
+		if (hash == std::string_view::npos)
+			return { target, {} };
+		return { target.substr(0, hash), target.substr(hash + 1) };
+	}
+
+	bool IsSafeUrl(std::string_view url)
+	{
+		size_t i = 0;
+		while (i < url.size() && (std::isalnum((unsigned char)url[i]) || url[i] == '+' || url[i] == '-' || url[i] == '.'))
+			i++;
+		if (i == 0 || i >= url.size() || url[i] != ':' || !std::isalpha((unsigned char)url[0]))
+			return true; // no scheme: a relative path or an anchor
+		std::string scheme;
+		for (size_t k = 0; k < i; k++)
+			scheme += (char)std::tolower((unsigned char)url[k]);
+		return scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "ftp";
 	}
 
 } // namespace lantern::md

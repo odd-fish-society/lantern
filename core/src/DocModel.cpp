@@ -1,5 +1,7 @@
 #include "lantern/DocModel.h"
 
+#include "lantern/Markdown.h"
+
 #include "rapidjson/document.h"
 #include "rapidjson/prettywriter.h"
 #include "rapidjson/stringbuffer.h"
@@ -68,6 +70,29 @@ namespace lantern::doc {
 		for (size_t i = 0; i < text.size(); i++)
 		{
 			const char c = text[i];
+			// Code and doc links are not prose: a '.' inside them ends nothing.
+			if (c == '`')
+			{
+				size_t run = 0;
+				while (i + run < text.size() && text[i + run] == '`')
+					run++;
+				const size_t close = text.find(std::string(run, '`'), i + run);
+				if (close != std::string_view::npos)
+				{
+					i = close + run - 1;
+					continue;
+				}
+				i += run - 1;
+				continue;
+			}
+			if (c == '[' && i + 1 < text.size() && text[i + 1] == '[')
+			{
+				if (const size_t close = text.find("]]", i + 2); close != std::string_view::npos)
+				{
+					i = close + 1;
+					continue;
+				}
+			}
 			if (c != '.' && c != '!' && c != '?')
 				continue;
 			const bool atEnd = i + 1 == text.size();
@@ -121,13 +146,22 @@ namespace lantern::doc {
 		const size_t consumed = out.Brief.size();
 		out.Body = TrimLines(text.substr(consumed));
 		if (!example.empty())
-			out.Body += std::string(out.Body.empty() ? "" : "\n\n") + "**Example**\n\n" + TrimLines(Join(example, 0, example.size()));
+		{
+			// An example is code: fenced unless its author fenced it.
+			std::string code = TrimLines(Join(example, 0, example.size()));
+			const std::string_view first = TrimView(code);
+			if (first.rfind("```", 0) != 0 && first.rfind("~~~", 0) != 0)
+				code = md::CodeFence(code, {});
+			out.Body += std::string(out.Body.empty() ? "" : "\n\n") + "**Example**\n\n" + code;
+		}
 		return out;
 	}
 
 	namespace
 	{
 		using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
+
+		constexpr int kSchema = 1;
 
 		void WriteEntry(Writer& writer, const Entry& e)
 		{
@@ -168,6 +202,26 @@ namespace lantern::doc {
 				writer.Int(e.Order);
 			}
 			writer.EndObject();
+		}
+
+		// The schema a document says it follows: 1 (or none said) is the
+		// one this Lantern reads.
+		bool CheckSchema(const rapidjson::Document& doc, std::string& error)
+		{
+			const auto it = doc.FindMember("schema");
+			if (it == doc.MemberEnd())
+				return true;
+			if (!it->value.IsInt() || it->value.GetInt() < 1)
+			{
+				error = "its schema is not a version number";
+				return false;
+			}
+			if (it->value.GetInt() > kSchema)
+			{
+				error = "its schema is " + std::to_string(it->value.GetInt()) + ", newer than this Lantern reads (" + std::to_string(kSchema) + ")";
+				return false;
+			}
+			return true;
 		}
 
 		bool ReadEntries(const rapidjson::Value& array, std::vector<Entry>& out, std::string& error)
@@ -260,7 +314,7 @@ namespace lantern::doc {
 		writer.SetIndent(' ', 1);
 		writer.StartObject();
 		writer.Key("schema");
-		writer.Int(1);
+		writer.Int(kSchema);
 		writer.Key("entries");
 		writer.StartArray();
 		for (const Entry& e : entries)
@@ -279,6 +333,8 @@ namespace lantern::doc {
 			error = "not a docs.json document";
 			return false;
 		}
+		if (!CheckSchema(doc, error))
+			return false;
 		return ReadEntries(doc["entries"], out, error);
 	}
 
@@ -289,7 +345,7 @@ namespace lantern::doc {
 		writer.SetIndent(' ', 1);
 		writer.StartObject();
 		writer.Key("schema");
-		writer.Int(1);
+		writer.Int(kSchema);
 		writer.Key("plugin");
 		writer.String(db.Plugin.c_str(), (rapidjson::SizeType)db.Plugin.size());
 		writer.Key("build");
@@ -314,6 +370,8 @@ namespace lantern::doc {
 			error = "not a doc database";
 			return false;
 		}
+		if (!CheckSchema(doc, error))
+			return false;
 		if (doc.HasMember("plugin") && doc["plugin"].IsString())
 			out.Plugin = doc["plugin"].GetString();
 		if (doc.HasMember("build") && doc["build"].IsString())
@@ -338,19 +396,18 @@ namespace lantern::doc {
 	std::vector<std::string> LinkIds(std::string_view markdown)
 	{
 		std::vector<std::string> out;
-		size_t at = 0;
-		while ((at = markdown.find("[[", at)) != std::string_view::npos)
-		{
-			const size_t end = markdown.find("]]", at + 2);
-			if (end == std::string_view::npos)
-				break;
-			std::string_view inner = markdown.substr(at + 2, end - at - 2);
-			if (const size_t bar = inner.find('|'); bar != std::string_view::npos)
-				inner = inner.substr(0, bar);
-			out.emplace_back(TrimView(inner));
-			at = end + 2;
-		}
+		for (const std::string& target : md::DocLinks(md::Parse(markdown)))
+			out.emplace_back(md::SplitAnchor(target).first);
 		return out;
+	}
+
+	namespace
+	{
+		// The kinds that live under an owner (`<kind>:<Owner>.<name>`).
+		bool IsChildKind(std::string_view kind)
+		{
+			return kind == "member" || kind == "script" || kind == "enumerator" || kind == "signal" || kind == "method" || kind == "field";
+		}
 	}
 
 	void Database::Add(std::vector<Entry> entries)
@@ -362,7 +419,20 @@ namespace lantern::doc {
 				m_Duplicates.push_back(e.Id);
 				continue;
 			}
-			m_Index.emplace(e.Id, m_Entries.size());
+			const size_t at = m_Entries.size();
+			m_Index.emplace(e.Id, at);
+			if (IsChildKind(e.Kind))
+				if (const size_t colon = e.Id.find(':'); colon != std::string::npos)
+					if (const size_t dot = e.Id.rfind('.'); dot != std::string::npos && dot > colon)
+						m_Children[e.Id.substr(colon + 1, dot - colon - 1)].push_back(at);
+			// Each id the entry links, once (its text, then its see-also).
+			std::vector<std::string> links = LinkIds(e.Brief + "\n" + e.Body);
+			links.insert(links.end(), e.SeeAlso.begin(), e.SeeAlso.end());
+			std::sort(links.begin(), links.end());
+			links.erase(std::unique(links.begin(), links.end()), links.end());
+			for (const std::string& link : links)
+				if (link != e.Id)
+					m_Backlinks[link].push_back(at);
 			m_Entries.push_back(std::move(e));
 		}
 	}
@@ -371,46 +441,32 @@ namespace lantern::doc {
 	{
 		m_Entries.clear();
 		m_Index.clear();
+		m_Children.clear();
+		m_Backlinks.clear();
 		m_Duplicates.clear();
 	}
 
 	const Entry* Database::Find(std::string_view id) const
 	{
-		const auto it = m_Index.find(std::string(id));
+		const auto it = m_Index.find(id);
 		return it == m_Index.end() ? nullptr : &m_Entries[it->second];
 	}
 
 	std::vector<const Entry*> Database::Children(std::string_view typeName) const
 	{
 		std::vector<const Entry*> out;
-		const std::string prefix = std::string(typeName) + ".";
-		for (const Entry& e : m_Entries)
-		{
-			if (e.Kind != "member" && e.Kind != "script" && e.Kind != "enumerator" && e.Kind != "signal" && e.Kind != "method" && e.Kind != "field")
-				continue;
-			const size_t colon = e.Id.find(':');
-			if (colon != std::string::npos && e.Id.compare(colon + 1, prefix.size(), prefix) == 0
-				&& e.Id.find('.', colon + 1 + prefix.size()) == std::string::npos)
-				out.push_back(&e);
-		}
+		if (const auto it = m_Children.find(typeName); it != m_Children.end())
+			for (size_t at : it->second)
+				out.push_back(&m_Entries[at]);
 		return out;
 	}
 
 	std::vector<const Entry*> Database::Backlinks(std::string_view id) const
 	{
 		std::vector<const Entry*> out;
-		for (const Entry& e : m_Entries)
-		{
-			if (e.Id == id)
-				continue;
-			bool links = false;
-			for (const std::string& link : LinkIds(e.Brief + "\n" + e.Body))
-				links |= link == id;
-			for (const std::string& see : e.SeeAlso)
-				links |= see == id;
-			if (links)
-				out.push_back(&e);
-		}
+		if (const auto it = m_Backlinks.find(id); it != m_Backlinks.end())
+			for (size_t at : it->second)
+				out.push_back(&m_Entries[at]);
 		return out;
 	}
 
@@ -521,7 +577,7 @@ namespace lantern::doc {
 
 		std::string Code(std::string_view text)
 		{
-			return text.empty() ? std::string() : "`" + std::string(text) + "`";
+			return text.empty() ? std::string() : md::CodeSpan(text);
 		}
 
 		std::string DefaultLabel(std::string_view value)
@@ -529,13 +585,24 @@ namespace lantern::doc {
 			std::string v(TrimView(value));
 			if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
 				return v.substr(1, v.size() - 2);
-			// 1.0f -> 1.0, everywhere in the value.
+			// 1.0f -> 1.0, everywhere in the value; a hexadecimal number's
+			// digit f stays (0x1f).
 			{
 				std::string out;
 				for (size_t i = 0; i < v.size(); i++)
-					if (!(v[i] == 'f' && i > 0 && (std::isdigit((unsigned char)v[i - 1]) || v[i - 1] == '.')
-							&& (i + 1 == v.size() || !std::isalnum((unsigned char)v[i + 1]))))
-						out += v[i];
+				{
+					if (v[i] == 'f' && i > 0 && (std::isdigit((unsigned char)v[i - 1]) || v[i - 1] == '.')
+						&& (i + 1 == v.size() || !std::isalnum((unsigned char)v[i + 1])))
+					{
+						size_t start = i;
+						while (start > 0 && (std::isalnum((unsigned char)v[start - 1]) || v[start - 1] == '.'))
+							start--;
+						const bool hex = i - start >= 2 && v[start] == '0' && (v[start + 1] == 'x' || v[start + 1] == 'X');
+						if (!hex)
+							continue;
+					}
+					out += v[i];
+				}
 				v = out;
 			}
 			// A brace initializer reads as a tuple: { 0.0, 1.0 } -> (0.0, 1.0).
@@ -935,14 +1002,47 @@ namespace lantern::doc {
 		if (colon == std::string_view::npos)
 			return "index.html";
 		std::string kind(id.substr(0, colon));
-		std::string name(id.substr(colon + 1));
-		if (kind == "page")
+		const std::string_view name = id.substr(colon + 1);
+		const bool manual = kind == "page";
+		if (manual)
 			kind = "manual";
-		// A file name keeps letters, digits, '.', '-', '_' and '/' (a page's folders).
-		for (char& c : name)
-			if (!std::isalnum((unsigned char)c) && c != '.' && c != '-' && c != '_' && !(c == '/' && kind == "manual"))
-				c = '_';
-		return kind + "/" + name + ".html";
+		// A file name keeps letters, digits, '.', '-', '_' and (a page's
+		// folders) '/'; any other byte is "~XX", its hex, so two ids never
+		// share a file. A page's folder named "", "." or ".." is escaped
+		// too: no page is written outside its kind's folder.
+		static constexpr char kHex[] = "0123456789ABCDEF";
+		auto escape = [](std::string& out, unsigned char c) {
+			out += '~';
+			out += kHex[c >> 4];
+			out += kHex[c & 15];
+		};
+		std::string out;
+		size_t segment = 0;
+		for (size_t i = 0; i <= name.size(); i++)
+		{
+			if (i < name.size() && !(manual && name[i] == '/'))
+				continue;
+			const std::string_view part = name.substr(segment, i - segment);
+			if (part.empty() || part == "." || part == "..")
+			{
+				if (part.empty())
+					out += "~";
+				for (unsigned char c : part)
+					escape(out, c);
+			}
+			else
+				for (unsigned char c : part)
+				{
+					if (std::isalnum(c) || c == '.' || c == '-' || c == '_')
+						out += (char)c;
+					else
+						escape(out, c);
+				}
+			if (i < name.size())
+				out += '/';
+			segment = i + 1;
+		}
+		return kind + "/" + out + ".html";
 	}
 
 	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view title, std::string_view intro)

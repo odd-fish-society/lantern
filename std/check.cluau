@@ -1,0 +1,211 @@
+// `lantern check`: the project's gate. It gathers every entry the project
+// declares (its databases, fragments, pages and producers) and fails on:
+// - a page that cannot be read, or whose Markdown the parser had to guess at;
+// - an id defined twice;
+// - a doc link that resolves nowhere (home and the index pages resolve);
+// - an entry that needs a brief and has none, unless the coverage baseline
+//   lists it; a baseline row that is documented now, or names no id;
+// - whatever the project's own rules report.
+// The baseline only shrinks: `--prune` deletes its stale rows and never adds
+// one; `--init-baseline` writes it once, from scratch.
+
+const fs = require("@std/fs")
+const native = require("@lantern/native")
+const pages = require("@lantern/pages")
+const build = require("@lantern/build")
+const types = require("@lantern/types")
+const projectLib = require("@lantern/project")
+
+type Entry = types.Entry
+type DatabaseFile = types.DatabaseFile
+type Project = projectLib.Project
+
+export type CheckOptions = { prune: boolean, initBaseline: boolean, name: string }
+
+const M = {}
+
+// Every entry the project declares, in declaration order: databases,
+// fragments, pages, producers. Unreadable inputs are findings.
+function M.gather(project: Project, findings: { string }): { Entry } {
+	const entries: { Entry } = {}
+	const add = function(list: { Entry }) {
+		for (_, e in ipairs(list)) {
+			table.insert(entries, e)
+		}
+	}
+	for (_, pattern in ipairs(project.databasePatterns)) {
+		for (_, file in ipairs(fs.glob(pattern))) {
+			const ok, result = pcall(native.readDatabase, fs.read(file))
+			if (ok) {
+				add((result :: DatabaseFile).entries)
+			} else {
+				table.insert(findings, `{file}: {result}`)
+			}
+		}
+	}
+	for (_, pattern in ipairs(project.fragmentPatterns)) {
+		for (_, file in ipairs(fs.glob(pattern))) {
+			const ok, result = pcall(native.readEntries, fs.read(file))
+			if (ok) {
+				add(result :: { Entry })
+			} else {
+				table.insert(findings, `{file}: {result}`)
+			}
+		}
+	}
+	for (_, spec in ipairs(project.pagePatterns)) {
+		for (_, file in ipairs(fs.glob(spec.pattern))) {
+			const entry, err = pages.read(file, spec.plugin)
+			if (entry == nil) {
+				table.insert(findings, `{file}: {err}`)
+			} else {
+				table.insert(entries, entry :: Entry)
+			}
+		}
+	}
+	for (_, producer in ipairs(project.producers)) {
+		const ok, result = pcall(producer.run)
+		if (ok) {
+			add(result :: { Entry })
+		} else {
+			table.insert(findings, `producer {producer.name}: {result}`)
+		}
+	}
+	return entries
+}
+
+function M.readBaseline(file: string): { string } {
+	const rows: { string } = {}
+	if (!fs.isFile(file)) {
+		return rows
+	}
+	for (line in fs.lines(file)) {
+		if (line != "" && string.sub(line, 1, 1) != "#") {
+			table.insert(rows, line)
+		}
+	}
+	return rows
+}
+
+// Runs the gate; the findings, the summary line and an exit status (0, 1
+// with findings, 2 when the baseline cannot be written as asked).
+function M.run(project: Project, options: CheckOptions): ({ string }, string, number) {
+	const findings: { string } = {}
+	const entries = M.gather(project, findings)
+	const db = native.database(entries)
+	for (_, id in ipairs(db:duplicates())) {
+		table.insert(findings, `{id}: defined twice`)
+	}
+
+	// Each text once: the parser's diagnostics and the links.
+	for (_, e in ipairs(entries)) {
+		const text = (e.brief || "") .. "\n" .. (e.body || "")
+		const analysis = native.analyze(text)
+		const where = e.source || e.id
+		for (_, d in ipairs(analysis.diagnostics)) {
+			table.insert(findings, `{where}: {e.id}: {d.message}`)
+		}
+		for (_, link in ipairs(analysis.links)) {
+			const id = (string.match(link.target, "^([^#]*)") :: string)
+			if (db:find(id) == nil && !build.builtInPage(id)) {
+				table.insert(findings, `{where}: {e.id}: the link [[{link.target}]] names no doc entry`)
+			}
+		}
+		for (_, see in ipairs(e.seeAlso || {})) {
+			if (db:find(see) == nil && !build.builtInPage(see)) {
+				table.insert(findings, `{where}: {e.id}: @see {see} names no doc entry`)
+			}
+		}
+	}
+
+	for (_, rule in ipairs(project.rules)) {
+		for (_, e in ipairs(entries)) {
+			rule.run(e, function(message: string) {
+				table.insert(findings, `{e.source || e.id}: {e.id}: {message}`)
+			})
+		}
+	}
+
+	// Coverage.
+	const spec = project.coverageSpec
+	const needsBrief = spec != nil && spec.needsBrief || function(e: Entry): boolean {
+		return e.kind != "page"
+	}
+	const required: { [string]: { source: string, documented: boolean } } = {}
+	const requiredIds: { string } = {}
+	for (_, e in ipairs(entries)) {
+		if (needsBrief(e) && required[e.id] == nil) {
+			required[e.id] = { source = e.source || "", documented = (e.brief || "") != "" }
+			table.insert(requiredIds, e.id)
+		}
+	}
+	table.sort(requiredIds)
+	let undocumented = 0
+	let baselineRows: { string } = {}
+	const baselineFile = spec != nil && spec.baseline || nil
+	if (baselineFile != nil) {
+		const file = baselineFile :: string
+		if (options.initBaseline) {
+			if (fs.exists(file)) {
+				return { `{file} exists - the baseline only shrinks (use --prune)` }, "", 2
+			}
+			const lines: { string } = {
+				"# The ids still without a user doc (a brief: its first sentence).",
+				`# Shrink-only: \`{options.name} check --prune\` removes the rows that are documented or gone;`,
+				"# nothing adds a row - a new id is documented when it lands.",
+			}
+			for (_, id in ipairs(requiredIds)) {
+				if (!required[id].documented) {
+					table.insert(lines, id)
+				}
+			}
+			fs.write(file, table.concat(lines, "\n") .. "\n")
+			return {}, `wrote {file}`, 0
+		}
+		baselineRows = M.readBaseline(file)
+	}
+	const listed: { [string]: boolean } = {}
+	for (_, id in ipairs(baselineRows)) {
+		listed[id] = true
+	}
+	for (_, id in ipairs(requiredIds)) {
+		const r = required[id]
+		if (!r.documented) {
+			undocumented += 1
+			if (!listed[id]) {
+				table.insert(findings, `{r.source}: {id}: no user doc - write one (a brief: its first sentence)`)
+			}
+		}
+	}
+	const stale: { string } = {}
+	for (_, id in ipairs(baselineRows)) {
+		const r = required[id]
+		if (r == nil || r.documented) {
+			table.insert(stale, id)
+		}
+	}
+	let summaryExtra = ""
+	if (options.prune && #stale > 0 && baselineFile != nil) {
+		const file = baselineFile :: string
+		const drop: { [string]: boolean } = {}
+		for (_, id in ipairs(stale)) {
+			drop[id] = true
+		}
+		const kept: { string } = {}
+		for (line in fs.lines(file)) {
+			if (!drop[line]) {
+				table.insert(kept, line)
+			}
+		}
+		fs.write(file, table.concat(kept, "\n") .. "\n")
+		summaryExtra = `, pruned {#stale} row(s)`
+		table.clear(stale)
+	}
+	for (_, id in ipairs(stale)) {
+		table.insert(findings, `{baselineFile}: {id}: the row is stale (documented or gone) - \`{options.name} check --prune\``)
+	}
+	const summary = `{#entries} entries, {#requiredIds} need a brief, {undocumented} undocumented ({#baselineRows} baselined){summaryExtra}, {#findings} finding(s)`
+	return findings, summary, #findings == 0 && 0 || 1
+}
+
+return M

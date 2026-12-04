@@ -1,0 +1,120 @@
+// Small helpers the commands share: text, files, arguments.
+
+const fs = require("@std/fs")
+const path = require("@std/path")
+const io = require("@std/io")
+
+const M = {}
+
+// `s` without leading and trailing spaces, tabs and line breaks.
+function M.trim(s: string): string {
+	return (string.match(s, "^[ \t\r\n]*(.-)[ \t\r\n]*$") :: string)
+}
+
+function M.startsWith(s: string, prefix: string): boolean {
+	return string.sub(s, 1, #prefix) == prefix
+}
+
+function M.endsWith(s: string, suffix: string): boolean {
+	return suffix == "" || string.sub(s, -#suffix) == suffix
+}
+
+// Every `from` in `text` replaced by `to`, left to right, the search going
+// on after each replacement (plain text, no patterns).
+function M.replaceAll(text: string, from: string, to: string): string {
+	let out = text
+	let at = string.find(out, from, 1, true)
+	while (at != nil) {
+		out = string.sub(out, 1, at - 1) .. to .. string.sub(out, at + #from)
+		at = string.find(out, from, at + #to, true)
+	}
+	return out
+}
+
+// The lines of a text (a last empty line after a final line break is not
+// one).
+function M.lines(text: string): { string } {
+	const out: { string } = {}
+	let at = 1
+	while (at <= #text) {
+		const nl = string.find(text, "\n", at, true)
+		if (nl == nil) {
+			table.insert(out, string.sub(text, at))
+			break
+		}
+		table.insert(out, string.sub(text, at, nl - 1))
+		at = nl + 1
+	}
+	return out
+}
+
+// C's atoi: an optional sign and digits after spaces; 0 when there are none.
+function M.atoi(s: string?): number {
+	if (s == nil) {
+		return 0
+	}
+	const digits = string.match(s, "^%s*([+-]?%d+)")
+	return digits != nil && (tonumber(digits) :: number) || 0
+}
+
+function M.writeFile(file: string, text: string) {
+	const dir = path.dirname(file)
+	if (dir != "" && dir != ".") {
+		fs.mkdir(dir)
+	}
+	fs.write(file, text)
+}
+
+function M.err(line: string) {
+	io.writeError(line .. "\n")
+}
+
+// Arguments: `--name value` pairs, `--flag`s (the names in `flags`), and
+// the rest in order. A repeated option keeps every value (`multi`).
+export type Args = {
+	options: { [string]: string },
+	multi: { [string]: { string } },
+	flags: { [string]: boolean },
+	rest: { string },
+}
+
+function M.parseArgs(list: { string }, flagNames: { string }): Args {
+	const isFlag: { [string]: boolean } = {}
+	for (_, name in ipairs(flagNames)) {
+		isFlag[name] = true
+	}
+	const out: Args = { options = {}, multi = {}, flags = {}, rest = {} }
+	let i = 1
+	while (i <= #list) {
+		const a = list[i]
+		if (M.startsWith(a, "--") && #a > 2) {
+			const eq = string.find(a, "=", 3, true)
+			let name = string.sub(a, 3)
+			let value: string? = nil
+			if (eq != nil) {
+				name = string.sub(a, 3, eq - 1)
+				value = string.sub(a, eq + 1)
+			}
+			if (isFlag[name]) {
+				out.flags[name] = true
+			} else {
+				if (value == nil) {
+					i += 1
+					value = list[i]
+				}
+				if (value == nil) {
+					error(`--{name} needs a value`)
+				}
+				out.options[name] = value :: string
+				out.multi[name] = out.multi[name] || {}
+				table.insert(out.multi[name], value :: string)
+			}
+		} else {
+			table.insert(out.rest, a)
+		}
+		i += 1
+	}
+	return out
+}
+
+return M

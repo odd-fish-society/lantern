@@ -1,0 +1,9 @@
+// The tool. cluau's runtime builds without the modules a docs tool never
+// uses (HTTP, TLS, crypto, SQLite, compression, regular expressions,
+// `cluau upgrade`), so it needs none of their libraries.
+target "lantern" {
+    platforms = { "linux" },
+    enable_plugins = { "lantern_tool", "lantern", "rapidjson", "cluau_runtime", "cluau", "luau" },
+    features = { http = "0", crypto = "0", sqlite = "0", compress = "0", upgrade = "0", regex = "0" },
+    link = { "lantern_tool/tool" },
+}

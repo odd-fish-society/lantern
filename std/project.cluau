@@ -1,0 +1,168 @@
+// require("@lantern/project"): what a project's docs.cluau uses.
+//
+//     const lantern = require("@lantern/project")
+//     const project = lantern.project("loom", { title = "loom" })
+//     project:sections({ { id = "guide", title = "Guide" } })
+//     project:pages("docs/**/*.md")
+//
+// The file declares; the commands (`lantern build`, `check`, `render`) run
+// it from its own directory and then do the work. Paths are relative to
+// that directory.
+
+const fs = require("@std/fs")
+const json = require("@std/json")
+const native = require("@lantern/native")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+type Section = types.Section
+type Rule = types.Rule
+
+export type FooterInfo = { count: number, build: string }
+
+export type Options = {
+	// What the site calls the project: its pages' <title> suffix and the
+	// home page's heading's default.
+	title: string?,
+	// The top bar's name (default: "<title> docs").
+	brand: string?,
+	// The home page's heading (default: "<title> documentation").
+	homeTitle: string?,
+	// The home page's text under its heading.
+	intro: string?,
+	// Every page's footer: text, or a function of the entry count and the
+	// build (default: "<homeTitle> · <count> entries").
+	footer: (string | (info: FooterInfo) -> string)?,
+	// Where `lantern render` writes the site (default: "site").
+	site: string?,
+	// The project's version (a release's), recorded by `lantern build`.
+	version: string?,
+}
+
+export type Coverage = {
+	// The ids still allowed without a brief: shrink-only (`--prune`).
+	baseline: string?,
+	// Whether an entry needs a brief (default: every entry but pages).
+	needsBrief: ((entry: Entry) -> boolean)?,
+}
+
+export type Producer = { name: string, run: () -> { Entry } }
+
+export type Project = {
+	name: string,
+	options: Options,
+	sectionList: { Section },
+	sectionsFile: string?,
+	pagePatterns: { { pattern: string, plugin: string } },
+	fragmentPatterns: { string },
+	databasePatterns: { string },
+	producers: { Producer },
+	rules: { { name: string, run: Rule } },
+	coverageSpec: Coverage?,
+	files: { [string]: string },
+
+	sections: (self: Project, sections: { Section } | string) -> (),
+	pages: (self: Project, pattern: string, options: { plugin: string? }?) -> (),
+	fragments: (self: Project, pattern: string) -> (),
+	databases: (self: Project, pattern: string) -> (),
+	producer: (self: Project, name: string, run: () -> { Entry }) -> (),
+	rule: (self: Project, name: string, run: Rule) -> (),
+	coverage: (self: Project, spec: Coverage) -> (),
+	siteFiles: (self: Project, files: { [string]: string }) -> (),
+}
+
+const state: { current: Project?, vars: { [string]: string } } = { current = nil, vars = {} }
+
+const ProjectMethods = {}
+
+function ProjectMethods.sections(self: Project, sections: { Section } | string) {
+	if (type(sections) == "string") {
+		self.sectionsFile = sections
+		self.sectionList = native.readSections(fs.read(sections))
+	} else {
+		self.sectionList = sections :: { Section }
+		for (i, s in ipairs(self.sectionList)) {
+			s.order = s.order || i - 1
+			s.title = s.title || s.id
+		}
+	}
+}
+
+function ProjectMethods.pages(self: Project, pattern: string, options: { plugin: string? }?) {
+	table.insert(self.pagePatterns, { pattern = pattern, plugin = options && options.plugin || self.name })
+}
+
+function ProjectMethods.fragments(self: Project, pattern: string) {
+	table.insert(self.fragmentPatterns, pattern)
+}
+
+function ProjectMethods.databases(self: Project, pattern: string) {
+	table.insert(self.databasePatterns, pattern)
+}
+
+function ProjectMethods.producer(self: Project, name: string, run: () -> { Entry }) {
+	table.insert(self.producers, { name = name, run = run })
+}
+
+function ProjectMethods.rule(self: Project, name: string, run: Rule) {
+	table.insert(self.rules, { name = name, run = run })
+}
+
+function ProjectMethods.coverage(self: Project, spec: Coverage) {
+	self.coverageSpec = spec
+}
+
+function ProjectMethods.siteFiles(self: Project, files: { [string]: string }) {
+	for (to, from in pairs(files)) {
+		self.files[to] = from
+	}
+}
+
+const M = {}
+
+// Declares the project; a docs.cluau declares one.
+function M.project(name: string, options: Options?): Project {
+	if (state.current != nil) {
+		error(`a docs.cluau declares one project ({(state.current :: Project).name} is declared)`)
+	}
+	const p = {
+		name = name,
+		options = options || {},
+		sectionList = {},
+		sectionsFile = nil,
+		pagePatterns = {},
+		fragmentPatterns = {},
+		databasePatterns = {},
+		producers = {},
+		rules = {},
+		coverageSpec = nil,
+		files = {},
+	}
+	setmetatable(p, { __index = ProjectMethods })
+	const project = (p :: any) :: Project // allow-any: the methods arrive through the metatable
+	state.current = project
+	return project
+}
+
+// A value given on the command line (`--set name=value`), else `default`.
+function M.var(name: string, default: string): string {
+	return state.vars[name] || default
+}
+
+// The comment reader, for a producer of its own.
+M.firstSentence = native.firstSentence
+M.parseComment = native.parseComment
+M.userDocLines = native.userDocLines
+M.readEntries = native.readEntries
+M.json = json
+
+// The commands' side.
+function M._current(): Project? {
+	return state.current
+}
+
+function M._setVar(name: string, value: string) {
+	state.vars[name] = value
+}
+
+return M

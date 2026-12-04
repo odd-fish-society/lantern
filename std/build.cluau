@@ -1,0 +1,119 @@
+// `lantern build`: one database from fragments, Markdown pages and the
+// project's producers, checked before it is written - a page's section
+// exists, no page id is another database's, no id is defined twice, and
+// every link resolves here or in a dependency's database.
+
+const fs = require("@std/fs")
+const native = require("@lantern/native")
+const pages = require("@lantern/pages")
+const util = require("@lantern/util")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+type Section = types.Section
+type DatabaseFile = types.DatabaseFile
+
+export type Inputs = {
+	plugin: string,
+	out: string,
+	build: string?,
+	sections: { Section }?,
+	sectionsFile: string?,
+	fragments: { string },
+	deps: { string },
+	pages: { { file: string, plugin: string } },
+	extra: { Entry },
+}
+
+const M = {}
+
+// The ids every site and help panel generate (home, the index pages).
+function M.builtInPage(id: string): boolean {
+	if (id == "home") {
+		return true
+	}
+	for (_, page in ipairs(native.indexPages())) {
+		if (page.id == id) {
+			return true
+		}
+	}
+	return false
+}
+
+// Builds and writes the database; the errors (none when it was written).
+function M.run(inputs: Inputs): { string } {
+	const errors: { string } = {}
+	const db: DatabaseFile = { plugin = inputs.plugin, build = inputs.build || "", sections = inputs.sections || {}, entries = {} }
+	if (inputs.sectionsFile != nil) {
+		const ok, result = pcall(native.readSections, fs.read(inputs.sectionsFile :: string))
+		if (ok) {
+			db.sections = result :: { Section }
+		} else {
+			table.insert(errors, `{inputs.sectionsFile}: {result}`)
+		}
+	}
+	for (_, fragment in ipairs(inputs.fragments)) {
+		const ok, result = pcall(native.readEntries, fs.read(fragment))
+		if (ok) {
+			for (_, e in ipairs(result :: { Entry })) {
+				table.insert(db.entries, e)
+			}
+		} else {
+			table.insert(errors, `{fragment}: {result}`)
+		}
+	}
+	// The dependencies' databases: link targets, and the page ids taken.
+	const known = native.database()
+	for (_, dep in ipairs(inputs.deps)) {
+		const ok, result = pcall(native.readDatabase, fs.read(dep))
+		if (!ok) {
+			table.insert(errors, `{dep}: {result}`)
+			continue
+		}
+		const depDb = result :: DatabaseFile
+		if (#db.sections == 0) {
+			db.sections = depDb.sections
+		}
+		known:add(depDb.entries)
+	}
+	const sectionIds: { [string]: boolean } = {}
+	for (_, s in ipairs(db.sections)) {
+		sectionIds[s.id] = true
+	}
+	for (_, page in ipairs(inputs.pages)) {
+		const entry, err = pages.read(page.file, page.plugin)
+		if (entry == nil) {
+			table.insert(errors, `{page.file}: {err}`)
+			continue
+		}
+		const e = entry :: Entry
+		if (e.section == "" || !sectionIds[e.section :: string]) {
+			table.insert(errors, `{page.file}:1: the page's \`section: {e.section}\` is not one of the manual's sections`)
+		}
+		if (known:find(e.id) != nil) {
+			table.insert(errors, `{page.file}:1: {e.id} is already a page of another plugin`)
+		}
+		table.insert(db.entries, e)
+	}
+	for (_, e in ipairs(inputs.extra)) {
+		table.insert(db.entries, e)
+	}
+	const own = native.database(db.entries)
+	for (_, id in ipairs(own:duplicates())) {
+		table.insert(errors, `{inputs.plugin}: {id} is defined twice`)
+	}
+	for (_, e in ipairs(db.entries)) {
+		for (_, link in ipairs(native.linkIds((e.brief || "") .. "\n" .. (e.body || "")))) {
+			if (own:find(link) == nil && known:find(link) == nil && !M.builtInPage(link)) {
+				table.insert(errors, `{e.source || ""}: {e.id}: the link [[{link}]] names no doc entry`)
+			}
+		}
+	}
+	if (#errors > 0) {
+		return errors
+	}
+	util.writeFile(inputs.out, native.writeDatabase(db))
+	return errors
+}
+
+return M

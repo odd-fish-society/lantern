@@ -1,20 +1,32 @@
-// Lantern's Kiln workspace. RapidJSON (the doc model's JSON) and hamr (the
-// suite's test library) are dependencies with a wrapper plugin each: Kiln
-// fetches them at the commits below into .kiln/store and links them at
-// .kiln/deps/<name> (`--dependency hamr=<dir>` builds against your own
-// checkout instead).
+// Lantern's Kiln workspace. cluau is a dependency whose own workspace this
+// one includes: its runtime (and Luau, its dependency) is what the `lantern`
+// tool embeds. RapidJSON (the doc model's JSON) and hamr (the suite's test
+// library) are dependencies with a wrapper plugin each. Kiln fetches them at
+// the commits below into .kiln/store and links them at .kiln/deps/<name>
+// (`--dependency hamr=<dir>` builds against your own checkout instead).
 //
+//     kiln build lantern                                the tool, at .kiln/out/linux-release/bin/lantern
 //     kiln build lantern_tests                          the suite, at .kiln/out/linux-release/bin/lantern_tests
 //     kiln build lantern_tests --config dev-asan-ubsan  with the sanitizers
 //
-// A workspace that includes this one and has a rapidjson or hamr plugin of
-// its own uses that one instead, and fetches nothing for it.
+// A workspace that includes this one and cluau's itself, or has a rapidjson
+// or hamr plugin of its own, uses its own and fetches nothing for it.
 
 workspace "lantern" {
     kiln_version = ">=0.6",
     strict_globs = true,
     cpp_std = "c++20",
     default_config = "release",
+    workspaces = {
+        { dependency = "cluau" },
+    },
+}
+
+// cluau 0.36.1: the translator and the script runtime (its standard
+// library, the checker), and Luau through it.
+dependency "cluau" {
+    git = "/home/workstation/cluau",
+    commit = "01dac1001f957cf3163f7521f825e895444dedab",
 }
 
 // RapidJSON: the doc model's JSON forms.

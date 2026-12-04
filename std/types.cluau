@@ -1,0 +1,38 @@
+// The shapes the modules share.
+
+// A doc entry, as the JSON forms and `@lantern/native` carry it.
+export type Entry = {
+	id: string,
+	kind: string?,
+	name: string?,
+	brief: string?,
+	body: string?,
+	signature: string?,
+	type: string?,
+	default: string?,
+	range: string?,
+	flags: { string }?,
+	seeAlso: { string }?,
+	deprecated: string?,
+	source: string?,
+	plugin: string?,
+	section: string?,
+	order: number?,
+}
+
+export type Section = { id: string, title: string, order: number }
+
+export type DatabaseFile = {
+	plugin: string,
+	build: string,
+	sections: { Section },
+	entries: { Entry },
+}
+
+// A finding of a check: where (`path:line`, or an id), and what.
+export type Finding = { where: string, message: string }
+
+// A project rule: called with every entry, it reports what is wrong.
+export type Rule = (entry: Entry, report: (message: string) -> ()) -> ()
+
+return {}

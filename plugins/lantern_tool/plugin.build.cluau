@@ -1,0 +1,26 @@
+// The `lantern` tool: cluau's runtime with the core's functions added as
+// `@lantern/native`, its standard library (std/*.cluau: the commands, the
+// project's configuration, the producers, the checks, the site) as
+// `@lantern/<name>`, and the site's shell (site/) compiled in. Off unless a
+// target enables it (the `lantern` target does), so a workspace using only
+// the core never builds cluau's runtime.
+
+const flags = require "build/flags"
+
+plugin "lantern_tool" {
+    enabled_by_default = false,
+    public_deps = { "lantern", "cluau_runtime", "cluau", "luau" },
+}
+
+module "tool" {
+    sources = glob("../../tool/src/*.cpp"),
+    private_includes = { "../../tool/src" },
+    deps = { private = { "lantern/core", "lantern/code", "cluau_runtime/runtime", "luau/luau_vm" } },
+    embed = {
+        { name = "lantern_std", files = glob("../../std/*.cluau") },
+        { name = "lantern_site", files = glob("../../site/*") },
+    },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+    cpp_std = "c++20",
+}

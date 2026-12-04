@@ -1,0 +1,131 @@
+// `lantern render`: the static site. Its input is databases only; every page
+// is the Markdown a help panel shows (the entry's page, the index pages, the
+// home page), rendered into the site's shell (template.html, style.css,
+// search.js) with links relative to the page, plus search.json for the
+// search box. A doc link that resolves nowhere is an error.
+
+const fs = require("@std/fs")
+const path = require("@std/path")
+const native = require("@lantern/native")
+const util = require("@lantern/util")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+type Section = types.Section
+type DatabaseFile = types.DatabaseFile
+
+export type SiteOptions = {
+	databases: { string },
+	out: string,
+	projectTitle: string,
+	brand: string,
+	homeTitle: string,
+	intro: string,
+	footer: (info: { count: number, build: string }) -> string,
+	files: { [string]: string },
+}
+
+const M = {}
+
+// Renders the site; the number of pages and the errors (sorted, each once).
+function M.render(options: SiteOptions): (number, { string }) {
+	const errors: { string } = {}
+	const db = native.database()
+	let sections: { Section } = {}
+	let build = ""
+	for (_, file in ipairs(options.databases)) {
+		const ok, result = pcall(native.readDatabase, fs.read(file))
+		if (!ok) {
+			return 0, { `{file}: {result}` }
+		}
+		const d = result :: DatabaseFile
+		if (#sections == 0) {
+			sections = d.sections
+		}
+		if (build == "") {
+			build = d.build
+		}
+		db:add(d.entries)
+	}
+	table.sort(sections, function(a: Section, b: Section): boolean {
+		return a.order < b.order
+	})
+	const footer = options.footer({ count = db:count(), build = build })
+
+	let shell = native.siteFile("template.html") :: string
+	shell = util.replaceAll(shell, "{{project}}", native.escapeHtml(options.projectTitle))
+	shell = util.replaceAll(shell, "{{brand}}", native.escapeHtml(options.brand))
+	fs.remove(options.out, true)
+	fs.mkdir(options.out)
+
+	let pages = 0
+	const renderer = native.renderer(db, true)
+	const emit = function(id: string, title: string, markdown: string) {
+		const file = native.sitePath(id)
+		renderer:begin(id)
+		let page = shell
+		page = util.replaceAll(page, "{{title}}", native.escapeHtml(title))
+		page = util.replaceAll(page, "{{root}}", native.rootFor(file))
+		page = util.replaceAll(page, "{{sidebar}}", renderer:sidebar(sections, id))
+		page = util.replaceAll(page, "{{content}}", "<article>\n" .. renderer:page(markdown) .. "</article>")
+		page = util.replaceAll(page, "{{footer}}", footer)
+		const ok, err = pcall(util.writeFile, path.join(options.out, file), page)
+		if (!ok) {
+			table.insert(errors, `{id}: {err}`)
+		}
+		pages += 1
+	}
+
+	emit("home", "Home", db:home(sections, options.homeTitle, options.intro))
+	for (_, index in ipairs(native.indexPages())) {
+		emit(index.id, index.title, db:index(index.id))
+	}
+	const search: { string } = {}
+	for (_, e in ipairs(db:all())) {
+		let md = db:page(e.id)
+		const backlinks = db:backlinks(e.id)
+		if (#backlinks > 0 && e.kind != "type") {
+			md = md .. "## Linked from\n\n"
+			for (i = 1, math.min(#backlinks, 20)) {
+				md = md .. "- [[" .. backlinks[i].id .. "]]\n"
+			}
+		}
+		const name = db:displayName(e.id)
+		emit(e.id, name, md)
+		table.insert(search, "{\"i\":" .. native.jsonString(e.id) .. ",\"n\":" .. native.jsonString(e.name || "") .. ",\"d\":"
+			.. native.jsonString(name) .. ",\"c\":" .. native.jsonString(e.kind || "") .. ",\"k\":" .. native.jsonString(db:kindLabel(e.id))
+			.. ",\"b\":" .. native.jsonString(e.brief || "") .. ",\"p\":" .. native.jsonString(native.sitePath(e.id)) .. "}")
+	}
+	util.writeFile(path.join(options.out, "search.json"), "[\n" .. table.concat(search, ",\n") .. "\n]\n")
+	for (_, name in ipairs({ "style.css", "search.js" })) {
+		util.writeFile(path.join(options.out, name), native.siteFile(name) :: string)
+	}
+	const destinations: { string } = {}
+	for (to in pairs(options.files)) {
+		table.insert(destinations, to)
+	}
+	table.sort(destinations)
+	for (_, to in ipairs(destinations)) {
+		const from = options.files[to]
+		const ok, err = pcall(function() {
+			util.writeFile(path.join(options.out, to), fs.read(from))
+		})
+		if (!ok) {
+			table.insert(errors, `{from}: {err}`)
+		}
+	}
+
+	for (_, e in ipairs(renderer:errors())) {
+		table.insert(errors, e)
+	}
+	table.sort(errors)
+	const unique: { string } = {}
+	for (_, e in ipairs(errors)) {
+		if (unique[#unique] != e) {
+			table.insert(unique, e)
+		}
+	}
+	return pages, unique
+}
+
+return M

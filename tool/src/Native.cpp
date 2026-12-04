@@ -1,0 +1,770 @@
+#include "Native.h"
+
+#include "lantern/DocModel.h"
+#include "lantern/Html.h"
+#include "lantern/Markdown.h"
+#include "lantern/Version.h"
+
+#include "cluau/runtime.h"
+#include "lua.h"
+#include "lualib.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace lantern::tool {
+
+	namespace {
+
+		// ---- values -------------------------------------------------------
+
+		std::string CheckString(lua_State* L, int index)
+		{
+			size_t size = 0;
+			const char* text = luaL_checklstring(L, index, &size);
+			return std::string(text, size);
+		}
+
+		void SetString(lua_State* L, const char* key, const std::string& value)
+		{
+			lua_pushlstring(L, value.data(), value.size());
+			lua_setfield(L, -2, key);
+		}
+
+		void SetInt(lua_State* L, const char* key, int value)
+		{
+			lua_pushinteger(L, value);
+			lua_setfield(L, -2, key);
+		}
+
+		void PushStrings(lua_State* L, const std::vector<std::string>& values)
+		{
+			lua_createtable(L, (int)values.size(), 0);
+			for (size_t i = 0; i < values.size(); i++)
+			{
+				lua_pushlstring(L, values[i].data(), values[i].size());
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+		}
+
+		std::string FieldString(lua_State* L, int table, const char* key)
+		{
+			lua_getfield(L, table, key);
+			std::string out;
+			if (lua_isstring(L, -1))
+			{
+				size_t size = 0;
+				const char* text = lua_tolstring(L, -1, &size);
+				out.assign(text, size);
+			}
+			lua_pop(L, 1);
+			return out;
+		}
+
+		std::vector<std::string> Strings(lua_State* L, int index)
+		{
+			std::vector<std::string> out;
+			if (!lua_istable(L, index))
+				return out;
+			const int n = lua_objlen(L, index);
+			for (int i = 1; i <= n; i++)
+			{
+				lua_rawgeti(L, index, i);
+				if (lua_isstring(L, -1))
+				{
+					size_t size = 0;
+					const char* text = lua_tolstring(L, -1, &size);
+					out.emplace_back(text, size);
+				}
+				lua_pop(L, 1);
+			}
+			return out;
+		}
+
+		std::vector<std::string> FieldStrings(lua_State* L, int table, const char* key)
+		{
+			lua_getfield(L, table, key);
+			std::vector<std::string> out = Strings(L, lua_gettop(L));
+			lua_pop(L, 1);
+			return out;
+		}
+
+		void PushEntry(lua_State* L, const doc::Entry& e)
+		{
+			lua_createtable(L, 0, 16);
+			SetString(L, "id", e.Id);
+			auto opt = [&](const char* key, const std::string& value) {
+				if (!value.empty())
+					SetString(L, key, value);
+			};
+			opt("kind", e.Kind);
+			opt("name", e.Name);
+			opt("brief", e.Brief);
+			opt("body", e.Body);
+			opt("signature", e.Signature);
+			opt("type", e.Type);
+			opt("default", e.Default);
+			opt("range", e.Range);
+			PushStrings(L, e.Flags);
+			lua_setfield(L, -2, "flags");
+			PushStrings(L, e.SeeAlso);
+			lua_setfield(L, -2, "seeAlso");
+			opt("deprecated", e.Deprecated);
+			opt("source", e.Source);
+			opt("plugin", e.Plugin);
+			opt("section", e.Section);
+			if (e.Order != 0)
+				SetInt(L, "order", e.Order);
+		}
+
+		doc::Entry ToEntry(lua_State* L, int index)
+		{
+			if (!lua_istable(L, index))
+				luaL_error(L, "an entry is a table");
+			doc::Entry e;
+			e.Id = FieldString(L, index, "id");
+			if (e.Id.empty())
+				luaL_error(L, "an entry without an id");
+			e.Kind = FieldString(L, index, "kind");
+			e.Name = FieldString(L, index, "name");
+			e.Brief = FieldString(L, index, "brief");
+			e.Body = FieldString(L, index, "body");
+			e.Signature = FieldString(L, index, "signature");
+			e.Type = FieldString(L, index, "type");
+			e.Default = FieldString(L, index, "default");
+			e.Range = FieldString(L, index, "range");
+			e.Flags = FieldStrings(L, index, "flags");
+			e.SeeAlso = FieldStrings(L, index, "seeAlso");
+			e.Deprecated = FieldString(L, index, "deprecated");
+			e.Source = FieldString(L, index, "source");
+			e.Plugin = FieldString(L, index, "plugin");
+			e.Section = FieldString(L, index, "section");
+			lua_getfield(L, index, "order");
+			if (lua_isnumber(L, -1))
+				e.Order = (int)lua_tointeger(L, -1);
+			lua_pop(L, 1);
+			return e;
+		}
+
+		std::vector<doc::Entry> ToEntries(lua_State* L, int index)
+		{
+			luaL_checktype(L, index, LUA_TTABLE);
+			std::vector<doc::Entry> out;
+			const int n = lua_objlen(L, index);
+			out.reserve((size_t)n);
+			for (int i = 1; i <= n; i++)
+			{
+				lua_rawgeti(L, index, i);
+				out.push_back(ToEntry(L, lua_gettop(L)));
+				lua_pop(L, 1);
+			}
+			return out;
+		}
+
+		void PushEntries(lua_State* L, const std::vector<doc::Entry>& entries)
+		{
+			lua_createtable(L, (int)entries.size(), 0);
+			for (size_t i = 0; i < entries.size(); i++)
+			{
+				PushEntry(L, entries[i]);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+		}
+
+		void PushEntryPointers(lua_State* L, const std::vector<const doc::Entry*>& entries)
+		{
+			lua_createtable(L, (int)entries.size(), 0);
+			for (size_t i = 0; i < entries.size(); i++)
+			{
+				PushEntry(L, *entries[i]);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+		}
+
+		void PushSections(lua_State* L, const std::vector<doc::Section>& sections)
+		{
+			lua_createtable(L, (int)sections.size(), 0);
+			for (size_t i = 0; i < sections.size(); i++)
+			{
+				lua_createtable(L, 0, 3);
+				SetString(L, "id", sections[i].Id);
+				SetString(L, "title", sections[i].Title);
+				SetInt(L, "order", sections[i].Order);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+		}
+
+		std::vector<doc::Section> ToSections(lua_State* L, int index)
+		{
+			std::vector<doc::Section> out;
+			if (!lua_istable(L, index))
+				return out;
+			const int n = lua_objlen(L, index);
+			for (int i = 1; i <= n; i++)
+			{
+				lua_rawgeti(L, index, i);
+				const int t = lua_gettop(L);
+				doc::Section s;
+				s.Id = FieldString(L, t, "id");
+				s.Title = FieldString(L, t, "title");
+				lua_getfield(L, t, "order");
+				s.Order = lua_isnumber(L, -1) ? (int)lua_tointeger(L, -1) : (int)out.size();
+				lua_pop(L, 2);
+				out.push_back(std::move(s));
+			}
+			return out;
+		}
+
+		// ---- the JSON forms and the comment reader -------------------------
+
+		int ReadEntries(lua_State* L)
+		{
+			const std::string json = CheckString(L, 1);
+			std::vector<doc::Entry> entries;
+			std::string error;
+			if (!doc::ReadEntriesJson(json, entries, error))
+				luaL_error(L, "%s", error.c_str());
+			PushEntries(L, entries);
+			return 1;
+		}
+
+		int WriteEntries(lua_State* L)
+		{
+			const std::string json = doc::WriteEntriesJson(ToEntries(L, 1));
+			lua_pushlstring(L, json.data(), json.size());
+			return 1;
+		}
+
+		int ReadDatabase(lua_State* L)
+		{
+			const std::string json = CheckString(L, 1);
+			doc::DatabaseFile db;
+			std::string error;
+			if (!doc::ReadDatabaseJson(json, db, error))
+				luaL_error(L, "%s", error.c_str());
+			lua_createtable(L, 0, 4);
+			SetString(L, "plugin", db.Plugin);
+			SetString(L, "build", db.Build);
+			PushSections(L, db.Sections);
+			lua_setfield(L, -2, "sections");
+			PushEntries(L, db.Entries);
+			lua_setfield(L, -2, "entries");
+			return 1;
+		}
+
+		int WriteDatabase(lua_State* L)
+		{
+			luaL_checktype(L, 1, LUA_TTABLE);
+			doc::DatabaseFile db;
+			db.Plugin = FieldString(L, 1, "plugin");
+			db.Build = FieldString(L, 1, "build");
+			lua_getfield(L, 1, "sections");
+			db.Sections = ToSections(L, lua_gettop(L));
+			lua_pop(L, 1);
+			lua_getfield(L, 1, "entries");
+			if (lua_istable(L, -1))
+				db.Entries = ToEntries(L, lua_gettop(L));
+			lua_pop(L, 1);
+			const std::string json = doc::WriteDatabaseJson(db);
+			lua_pushlstring(L, json.data(), json.size());
+			return 1;
+		}
+
+		int ReadSections(lua_State* L)
+		{
+			const std::string json = CheckString(L, 1);
+			std::vector<doc::Section> sections;
+			std::string error;
+			if (!doc::ReadSectionsJson(json, sections, error))
+				luaL_error(L, "%s", error.c_str());
+			PushSections(L, sections);
+			return 1;
+		}
+
+		int FirstSentence(lua_State* L)
+		{
+			const std::string out = doc::FirstSentence(CheckString(L, 1));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int ParseComment(lua_State* L)
+		{
+			luaL_checktype(L, 1, LUA_TTABLE);
+			const doc::Comment c = doc::ParseComment(Strings(L, 1));
+			lua_createtable(L, 0, 4);
+			SetString(L, "brief", c.Brief);
+			SetString(L, "body", c.Body);
+			PushStrings(L, c.SeeAlso);
+			lua_setfield(L, -2, "seeAlso");
+			SetString(L, "deprecated", c.Deprecated);
+			return 1;
+		}
+
+		// userDocLines(lines, line): the `///` doc of the declaration on
+		// `line` (1-based).
+		int UserDocLines(lua_State* L)
+		{
+			luaL_checktype(L, 1, LUA_TTABLE);
+			const int line = luaL_checkinteger(L, 2);
+			PushStrings(L, doc::UserDocLines(Strings(L, 1), line > 0 ? (size_t)(line - 1) : 0));
+			return 1;
+		}
+
+		int LinkIds(lua_State* L)
+		{
+			PushStrings(L, doc::LinkIds(CheckString(L, 1)));
+			return 1;
+		}
+
+		// analyze(markdown): what a checker wants of a text without
+		// rendering it - the parser's diagnostics, the doc links (with the
+		// line of the block that holds each) and the outline.
+		int Analyze(lua_State* L)
+		{
+			const md::Document doc = md::Parse(CheckString(L, 1));
+			lua_createtable(L, 0, 3);
+			lua_createtable(L, (int)doc.Diagnostics.size(), 0);
+			for (size_t i = 0; i < doc.Diagnostics.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetInt(L, "line", doc.Diagnostics[i].Line);
+				SetString(L, "message", doc.Diagnostics[i].Message);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "diagnostics");
+			lua_newtable(L);
+			int n = 0;
+			md::ForEachInline(doc, [&](const md::Inline& in, const md::Block& block) {
+				if (in.Kind != md::InlineKind::DocLink)
+					return;
+				lua_createtable(L, 0, 2);
+				SetString(L, "target", in.Target);
+				SetInt(L, "line", block.Line);
+				lua_rawseti(L, -2, ++n);
+			});
+			lua_setfield(L, -2, "links");
+			const std::vector<md::Heading> outline = md::Outline(doc);
+			lua_createtable(L, (int)outline.size(), 0);
+			for (size_t i = 0; i < outline.size(); i++)
+			{
+				lua_createtable(L, 0, 4);
+				SetInt(L, "level", outline[i].Level);
+				SetInt(L, "line", outline[i].Line);
+				SetString(L, "text", outline[i].Text);
+				SetString(L, "anchor", outline[i].Anchor);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "outline");
+			return 1;
+		}
+
+		int SitePath(lua_State* L)
+		{
+			const std::string out = doc::SitePath(CheckString(L, 1));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int RootFor(lua_State* L)
+		{
+			const std::string out = html::RootFor(CheckString(L, 1));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int EscapeHtml(lua_State* L)
+		{
+			const std::string out = html::Escape(CheckString(L, 1));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		// A JSON string literal, quotes included, written the way the site's
+		// search index always has been (so the index is byte-stable).
+		int JsonString(lua_State* L)
+		{
+			const std::string text = CheckString(L, 1);
+			std::string out = "\"";
+			for (char c : text)
+			{
+				switch (c)
+				{
+				case '"': out += "\\\""; break;
+				case '\\': out += "\\\\"; break;
+				case '\n': out += "\\n"; break;
+				case '\t': out += "\\t"; break;
+				default:
+					if ((unsigned char)c < 0x20)
+					{
+						static constexpr char kHex[] = "0123456789abcdef";
+						out += "\\u00";
+						out += kHex[(unsigned char)c >> 4];
+						out += kHex[(unsigned char)c & 15];
+					}
+					else
+						out += c;
+				}
+			}
+			out += '"';
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int IndexPages(lua_State* L)
+		{
+			const auto pages = doc::IndexPages();
+			lua_createtable(L, (int)pages.size(), 0);
+			for (size_t i = 0; i < pages.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetString(L, "id", pages[i].Id);
+				SetString(L, "title", pages[i].Title);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			return 1;
+		}
+
+		int SiteFileFn(lua_State* L)
+		{
+			const std::string name = CheckString(L, 1);
+			size_t size = 0;
+			if (const char* data = SiteFile(name.c_str(), size))
+				lua_pushlstring(L, data, size);
+			else
+				lua_pushnil(L);
+			return 1;
+		}
+
+		constexpr const char* kRuntimeKey = "lantern.runtime";
+
+		// runFile(path): runs a script (a project's docs.cluau) in this
+		// runtime, so the modules it requires are the ones the commands
+		// use; its exit status (an error is reported on stderr).
+		int RunFile(lua_State* L)
+		{
+			const std::string path = CheckString(L, 1);
+			lua_getfield(L, LUA_REGISTRYINDEX, kRuntimeKey);
+			auto* runtime = static_cast<cluau::runtime::Runtime*>(lua_tolightuserdata(L, -1));
+			lua_pop(L, 1);
+			if (!runtime)
+				luaL_error(L, "runFile: no runtime");
+			lua_pushinteger(L, runtime->RunFile(path));
+			return 1;
+		}
+
+		int ServeFn(lua_State* L)
+		{
+			const std::string dir = CheckString(L, 1);
+			const int port = luaL_optinteger(L, 2, 8040);
+			lua_pushinteger(L, Serve(dir.c_str(), port));
+			return 1;
+		}
+
+		// ---- the database ---------------------------------------------------
+
+		constexpr const char* kDatabase = "lantern.database";
+		constexpr const char* kRenderer = "lantern.renderer";
+
+		struct DatabaseBox
+		{
+			std::shared_ptr<doc::Database> Db;
+		};
+
+		doc::Database& CheckDb(lua_State* L, int index)
+		{
+			return *static_cast<DatabaseBox*>(luaL_checkudata(L, index, kDatabase))->Db;
+		}
+
+		const doc::Entry& CheckEntry(lua_State* L, const doc::Database& db, int index)
+		{
+			const std::string id = CheckString(L, index);
+			const doc::Entry* e = db.Find(id);
+			if (!e)
+				luaL_error(L, "no entry %s", id.c_str());
+			return *e;
+		}
+
+		int DbAdd(lua_State* L)
+		{
+			CheckDb(L, 1).Add(ToEntries(L, 2));
+			return 0;
+		}
+
+		int DbFind(lua_State* L)
+		{
+			const std::string id = CheckString(L, 2);
+			if (const doc::Entry* e = CheckDb(L, 1).Find(id))
+				PushEntry(L, *e);
+			else
+				lua_pushnil(L);
+			return 1;
+		}
+
+		int DbAll(lua_State* L)
+		{
+			PushEntries(L, CheckDb(L, 1).All());
+			return 1;
+		}
+
+		int DbIds(lua_State* L)
+		{
+			const auto& all = CheckDb(L, 1).All();
+			lua_createtable(L, (int)all.size(), 0);
+			for (size_t i = 0; i < all.size(); i++)
+			{
+				lua_pushlstring(L, all[i].Id.data(), all[i].Id.size());
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			return 1;
+		}
+
+		int DbCount(lua_State* L)
+		{
+			lua_pushinteger(L, (int)CheckDb(L, 1).All().size());
+			return 1;
+		}
+
+		int DbDuplicates(lua_State* L)
+		{
+			PushStrings(L, CheckDb(L, 1).Duplicates());
+			return 1;
+		}
+
+		int DbChildren(lua_State* L)
+		{
+			PushEntryPointers(L, CheckDb(L, 1).Children(CheckString(L, 2)));
+			return 1;
+		}
+
+		int DbBacklinks(lua_State* L)
+		{
+			PushEntryPointers(L, CheckDb(L, 1).Backlinks(CheckString(L, 2)));
+			return 1;
+		}
+
+		int DbSearch(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const std::string query = CheckString(L, 2);
+			const int limit = luaL_optinteger(L, 3, 20);
+			const std::string prefix = lua_isstring(L, 4) ? CheckString(L, 4) : std::string();
+			PushEntryPointers(L, db.Search(query, (size_t)std::max(0, limit), prefix));
+			return 1;
+		}
+
+		int DbPage(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const doc::Entry& e = CheckEntry(L, db, 2);
+			const std::string live = lua_isstring(L, 3) ? CheckString(L, 3) : std::string();
+			const std::string md = doc::PageMarkdown(e, db, live);
+			lua_pushlstring(L, md.data(), md.size());
+			return 1;
+		}
+
+		int DbIndex(lua_State* L)
+		{
+			const std::string md = doc::IndexMarkdown(CheckString(L, 2), CheckDb(L, 1));
+			lua_pushlstring(L, md.data(), md.size());
+			return 1;
+		}
+
+		int DbHome(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const std::vector<doc::Section> sections = ToSections(L, 2);
+			const std::string md = doc::HomeMarkdown(db, sections, CheckString(L, 3), CheckString(L, 4));
+			lua_pushlstring(L, md.data(), md.size());
+			return 1;
+		}
+
+		int DbSectionPages(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			PushEntryPointers(L, doc::SectionPages(db, CheckString(L, 2)));
+			return 1;
+		}
+
+		int DbDisplayName(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const std::string out = doc::DisplayName(CheckEntry(L, db, 2));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int DbKindLabel(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const std::string out = doc::KindLabel(CheckEntry(L, db, 2));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int NewDatabase(lua_State* L)
+		{
+			void* memory = lua_newuserdatadtor(L, sizeof(DatabaseBox), [](lua_State*, void* p) { static_cast<DatabaseBox*>(p)->~DatabaseBox(); });
+			new (memory) DatabaseBox{ std::make_shared<doc::Database>() };
+			luaL_getmetatable(L, kDatabase);
+			lua_setmetatable(L, -2);
+			if (lua_istable(L, 1))
+			{
+				std::vector<doc::Entry> entries = ToEntries(L, 1);
+				static_cast<DatabaseBox*>(memory)->Db->Add(std::move(entries));
+			}
+			return 1;
+		}
+
+		// ---- the renderer ---------------------------------------------------
+
+		struct RendererBox
+		{
+			std::shared_ptr<doc::Database> Db; // kept alive: the renderer reads it
+			std::map<std::string, std::vector<std::string>, std::less<>> Anchors;
+			std::unique_ptr<html::Renderer> R;
+		};
+
+		RendererBox& CheckRenderer(lua_State* L, int index)
+		{
+			return *static_cast<RendererBox*>(luaL_checkudata(L, index, kRenderer));
+		}
+
+		int NewRenderer(lua_State* L)
+		{
+			auto* db = static_cast<DatabaseBox*>(luaL_checkudata(L, 1, kDatabase));
+			const bool highlight = lua_isnoneornil(L, 2) || lua_toboolean(L, 2);
+			void* memory = lua_newuserdatadtor(L, sizeof(RendererBox), [](lua_State*, void* p) { static_cast<RendererBox*>(p)->~RendererBox(); });
+			auto* box = new (memory) RendererBox{ db->Db, {}, nullptr };
+			box->R = std::make_unique<html::Renderer>(*box->Db, highlight ? html::CodeHighlighter() : html::HighlighterFor());
+			luaL_getmetatable(L, kRenderer);
+			lua_setmetatable(L, -2);
+			return 1;
+		}
+
+		int RBegin(lua_State* L)
+		{
+			CheckRenderer(L, 1).R->BeginPage(CheckString(L, 2));
+			return 0;
+		}
+
+		int RPage(lua_State* L)
+		{
+			const std::string out = CheckRenderer(L, 1).R->Page(CheckString(L, 2));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int RSidebar(lua_State* L)
+		{
+			RendererBox& r = CheckRenderer(L, 1);
+			const std::string out = r.R->Sidebar(ToSections(L, 2), CheckString(L, 3));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int RErrors(lua_State* L)
+		{
+			PushStrings(L, CheckRenderer(L, 1).R->Errors());
+			return 1;
+		}
+
+		int RHref(lua_State* L)
+		{
+			const std::string out = CheckRenderer(L, 1).R->Href(CheckString(L, 2));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int RLabel(lua_State* L)
+		{
+			const std::string out = CheckRenderer(L, 1).R->LabelOf(CheckString(L, 2));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int RResolves(lua_State* L)
+		{
+			lua_pushboolean(L, CheckRenderer(L, 1).R->Resolves(CheckString(L, 2)));
+			return 1;
+		}
+
+		// setAnchors({ [id] = { anchor, ... } }): `[[id#anchor]]` links are
+		// checked against these.
+		int RSetAnchors(lua_State* L)
+		{
+			RendererBox& r = CheckRenderer(L, 1);
+			luaL_checktype(L, 2, LUA_TTABLE);
+			r.Anchors.clear();
+			lua_pushnil(L);
+			while (lua_next(L, 2) != 0)
+			{
+				if (lua_isstring(L, -2))
+				{
+					size_t size = 0;
+					const char* key = lua_tolstring(L, -2, &size);
+					r.Anchors[std::string(key, size)] = Strings(L, lua_gettop(L));
+				}
+				lua_pop(L, 1);
+			}
+			RendererBox* box = &r;
+			r.R->SetAnchors([box](std::string_view id) {
+				const auto it = box->Anchors.find(id);
+				return it == box->Anchors.end() ? std::vector<std::string>{} : it->second;
+			});
+			return 0;
+		}
+
+		void Methods(lua_State* L, const char* name, std::initializer_list<std::pair<const char*, lua_CFunction>> methods)
+		{
+			luaL_newmetatable(L, name);
+			lua_createtable(L, 0, (int)methods.size());
+			for (const auto& [method, fn] : methods)
+			{
+				lua_pushcfunction(L, fn, method);
+				lua_setfield(L, -2, method);
+			}
+			lua_setfield(L, -2, "__index");
+			lua_pop(L, 1);
+		}
+
+	} // namespace
+
+	void SetRuntime(lua_State* L, cluau::runtime::Runtime* runtime)
+	{
+		lua_pushlightuserdata(L, runtime);
+		lua_setfield(L, LUA_REGISTRYINDEX, kRuntimeKey);
+	}
+
+	int OpenNative(lua_State* L)
+	{
+		Methods(L, kDatabase,
+			{ { "add", DbAdd }, { "find", DbFind }, { "all", DbAll }, { "ids", DbIds }, { "count", DbCount }, { "duplicates", DbDuplicates },
+				{ "children", DbChildren }, { "backlinks", DbBacklinks }, { "search", DbSearch }, { "page", DbPage }, { "index", DbIndex },
+				{ "home", DbHome }, { "sectionPages", DbSectionPages }, { "displayName", DbDisplayName }, { "kindLabel", DbKindLabel } });
+		Methods(L, kRenderer,
+			{ { "begin", RBegin }, { "page", RPage }, { "sidebar", RSidebar }, { "errors", RErrors }, { "href", RHref }, { "label", RLabel },
+				{ "resolves", RResolves }, { "setAnchors", RSetAnchors } });
+
+		static constexpr std::pair<const char*, lua_CFunction> kFunctions[] = {
+			{ "readEntries", ReadEntries }, { "writeEntries", WriteEntries }, { "readDatabase", ReadDatabase },
+			{ "writeDatabase", WriteDatabase }, { "readSections", ReadSections }, { "firstSentence", FirstSentence },
+			{ "parseComment", ParseComment }, { "userDocLines", UserDocLines }, { "linkIds", LinkIds }, { "analyze", Analyze },
+			{ "sitePath", SitePath }, { "rootFor", RootFor }, { "escapeHtml", EscapeHtml }, { "jsonString", JsonString },
+			{ "indexPages", IndexPages }, { "siteFile", SiteFileFn }, { "serve", ServeFn }, { "database", NewDatabase },
+			{ "renderer", NewRenderer }, { "runFile", RunFile },
+		};
+		lua_createtable(L, 0, (int)std::size(kFunctions) + 1);
+		for (const auto& [name, fn] : kFunctions)
+		{
+			lua_pushcfunction(L, fn, name);
+			lua_setfield(L, -2, name);
+		}
+		lua_pushstring(L, LANTERN_VERSION_STRING);
+		lua_setfield(L, -2, "version");
+		return 1;
+	}
+
+} // namespace lantern::tool

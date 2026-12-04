@@ -1,0 +1,80 @@
+// The Markdown page producer: a manual page is optional front matter
+// between `---` lines (`title`, `id`, `section`, `order`), then its body.
+// Its id is `page:<id>`, the id defaulting to the path under docs/manual/
+// without `.md`.
+
+const fs = require("@std/fs")
+const native = require("@lantern/native")
+const util = require("@lantern/util")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+
+const M = {}
+
+// The page at `file` (as named: its Source and its default id come from
+// it) as an entry of `plugin`; nil and the reason when it cannot be read.
+function M.read(file: string, plugin: string): (Entry?, string?) {
+	const text = fs.read(file)
+	let body = text
+	const front: { [string]: string } = {}
+	if (util.startsWith(text, "---")) {
+		const close = string.find(text, "\n---", 4, true)
+		if (close == nil) {
+			return nil, "unterminated front matter"
+		}
+		const firstBreak = string.find(text, "\n", 1, true) :: number
+		const block = string.sub(text, firstBreak + 1, close - 1)
+		for (_, line in ipairs(util.lines(block))) {
+			const colon = string.find(line, ":", 1, true)
+			if (colon != nil) {
+				front[util.trim(string.sub(line, 1, colon - 1))] = util.trim(string.sub(line, colon + 1))
+			}
+		}
+		const after = string.find(text, "\n", close + 4, true)
+		body = after == nil && "" || string.sub(text, (after :: number) + 1)
+	}
+	let id = front.id || ""
+	if (id == "") {
+		const rooted = "/" .. file
+		const manual = string.find(rooted, "/docs/manual/", 1, true)
+		if (manual == nil) {
+			return nil, "a page outside docs/manual/ needs an `id:`"
+		}
+		id = string.sub(rooted, manual + 13)
+		if (#id > 3 && util.endsWith(id, ".md")) {
+			id = string.sub(id, 1, #id - 3)
+		}
+	}
+	const entry: Entry = {
+		id = "page:" .. id,
+		kind = "page",
+		name = front.title || id,
+		section = front.section || "",
+		order = front.order != nil && util.atoi(front.order) || 0,
+		body = util.trim(body),
+		source = file .. ":1",
+		plugin = plugin,
+	}
+	// The brief: the first sentence of the first prose paragraph (headings,
+	// fences, tables and quotes are not prose).
+	let paragraph = ""
+	for (_, line in ipairs(util.lines(entry.body :: string))) {
+		const t = util.trim(line)
+		if (t == "") {
+			if (paragraph != "") {
+				break
+			}
+			continue
+		}
+		const first = string.sub(t, 1, 1)
+		if (first == "#" || util.startsWith(t, "```") || first == "|" || first == ">") {
+			continue
+		}
+		paragraph = paragraph .. (paragraph == "" && "" || " ") .. t
+	}
+	entry.brief = native.firstSentence(paragraph)
+	return entry, nil
+}
+
+return M

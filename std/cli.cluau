@@ -1,0 +1,301 @@
+// The command line.
+//
+//   lantern build  [--project <docs.cluau>] [--set name=value]... [--out <db.json>]
+//   lantern build  --plugin <name> --out <db.json> [--fragment <docs.json>]... [--sections <json>]
+//                  [--dep <db.json>]... [--build <text>] <page.md>...
+//   lantern check  [--project <docs.cluau>] [--set name=value]... [--prune] [--init-baseline]
+//   lantern render [--project <docs.cluau>] [--set name=value]... [--out <dir>] [--serve [--port N]] [<db.json>...]
+//   lantern serve  [--dir <site>] [--port N]
+//   lantern init   [<name>]
+//   lantern version
+//
+// A project is its docs.cluau (`--project`, else ./docs.cluau): the
+// commands run it from its directory, then build, check or render what it
+// declares. `build` with `--plugin` needs no project: it is the form a build
+// system's cook runs, every input named.
+
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
+const native = require("@lantern/native")
+const util = require("@lantern/util")
+const projectLib = require("@lantern/project")
+const buildLib = require("@lantern/build")
+const checkLib = require("@lantern/check")
+const siteLib = require("@lantern/site")
+const types = require("@lantern/types")
+
+type Project = projectLib.Project
+type Entry = types.Entry
+
+const kUsage = [[usage: lantern <command> [arguments]
+
+  build    a database from the project's pages, fragments and producers
+  check    the project's gate: links, pages, coverage, its own rules
+  render   the static site from databases (or from the project)
+  serve    serve a rendered site on 127.0.0.1
+  init     start a project: a docs.cluau and a first page
+  version  print Lantern's version
+
+Each takes --project <docs.cluau> (default ./docs.cluau) and --set name=value.
+]]
+
+const M = {}
+
+const fail = function(message: string, code: number?): never {
+	util.err(`lantern: {message}`)
+	process.exit(code || 2)
+	error("unreachable")
+}
+
+// Runs the project's docs.cluau from its own directory; nil when there is
+// none and `required` is false.
+const loadProject = function(args: util.Args, required: boolean): Project? {
+	for (_, pair in ipairs(args.multi.set || {})) {
+		const eq = string.find(pair, "=", 1, true)
+		if (eq == nil) {
+			fail(`--set {pair}: expected name=value`)
+		}
+		projectLib._setVar(string.sub(pair, 1, (eq :: number) - 1), string.sub(pair, (eq :: number) + 1))
+	}
+	const file = args.options.project || "docs.cluau"
+	if (!fs.isFile(file)) {
+		if (required || args.options.project != nil) {
+			fail(`no project: {file} (lantern init writes one)`)
+		}
+		return nil
+	}
+	const absolute = path.absolute(file)
+	process.chdir(path.dirname(absolute))
+	if (native.runFile(absolute) != 0) {
+		process.exit(1)
+	}
+	const project = projectLib._current()
+	if (project == nil) {
+		fail(`{file} declares no project (lantern.project(...))`)
+	}
+	return project
+}
+
+const projectPages = function(project: Project): { { file: string, plugin: string } } {
+	const out: { { file: string, plugin: string } } = {}
+	for (_, spec in ipairs(project.pagePatterns)) {
+		for (_, file in ipairs(fs.glob(spec.pattern))) {
+			table.insert(out, { file = file, plugin = spec.plugin })
+		}
+	}
+	return out
+}
+
+const globAll = function(patterns: { string }): { string } {
+	const out: { string } = {}
+	for (_, pattern in ipairs(patterns)) {
+		for (_, file in ipairs(fs.glob(pattern))) {
+			table.insert(out, file)
+		}
+	}
+	return out
+}
+
+const produced = function(project: Project): { Entry } {
+	const out: { Entry } = {}
+	for (_, producer in ipairs(project.producers)) {
+		for (_, e in ipairs(producer.run())) {
+			table.insert(out, e)
+		}
+	}
+	return out
+}
+
+// The project's database (its pages, fragments and producers) written to
+// `out`; the errors.
+const buildProject = function(project: Project, out: string, deps: { string }): { string } {
+	return buildLib.run({
+		plugin = project.name,
+		out = out,
+		build = project.options.version,
+		sections = project.sectionList,
+		fragments = globAll(project.fragmentPatterns),
+		deps = deps,
+		pages = projectPages(project),
+		extra = produced(project),
+	})
+}
+
+const cmdBuild = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	let errors: { string } = {}
+	let summary = ""
+	if (args.options.plugin != nil) {
+		if (args.options.out == nil) {
+			fail("build: --plugin needs --out")
+		}
+		const pageList: { { file: string, plugin: string } } = {}
+		for (_, file in ipairs(args.rest)) {
+			if (!util.endsWith(file, ".md")) {
+				fail(`build: {file}: a page is a .md file (a producer's output is a --fragment)`)
+			}
+			table.insert(pageList, { file = file, plugin = args.options.plugin })
+		}
+		errors = buildLib.run({
+			plugin = args.options.plugin,
+			out = args.options.out,
+			build = args.options.build,
+			sectionsFile = args.options.sections,
+			fragments = args.multi.fragment || {},
+			deps = args.multi.dep || {},
+			pages = pageList,
+			extra = {},
+		})
+		summary = `{args.options.plugin} -> {args.options.out} ({#pageList} pages)`
+	} else {
+		const project = loadProject(args, true) :: Project
+		const out = args.options.out || `{project.name}.docs.json`
+		errors = buildProject(project, out, args.multi.dep || {})
+		summary = `{project.name} -> {out}`
+	}
+	for (_, e in ipairs(errors)) {
+		util.err(e)
+	}
+	if (#errors > 0) {
+		return 1
+	}
+	print(`lantern build: {summary}`)
+	return 0
+}
+
+const cmdCheck = function(list: { string }): number {
+	const args = util.parseArgs(list, { "prune", "init-baseline" })
+	const project = loadProject(args, true) :: Project
+	const findings, summary, code = checkLib.run(project, { prune = args.flags.prune == true, initBaseline = args.flags["init-baseline"] == true, name = "lantern" })
+	for (_, f in ipairs(findings)) {
+		print(f)
+	}
+	print(`lantern check: {summary}`)
+	return code
+}
+
+const footerOf = function(project: Project?): (info: { count: number, build: string }) -> string {
+	const options = project != nil && project.options || {}
+	const footer = options.footer
+	if (type(footer) == "function") {
+		return footer :: (info: { count: number, build: string }) -> string
+	}
+	const homeTitle = options.homeTitle || `{options.title || (project != nil && project.name) || "Lantern"} documentation`
+	return function(info: { count: number, build: string }): string {
+		if (type(footer) == "string") {
+			return footer :: string
+		}
+		return `{native.escapeHtml(homeTitle)} · {info.count} entries`
+	}
+}
+
+const cmdRender = function(list: { string }): number {
+	const args = util.parseArgs(list, { "serve" })
+	const project = loadProject(args, #args.rest == 0)
+	let databases: { string } = args.rest
+	if (#databases == 0 && project != nil) {
+		databases = globAll((project :: Project).databasePatterns)
+		if (#databases == 0) {
+			// No databases declared: the project's own, built now.
+			const temp = fs.tempFile("lantern-db")
+			const errors = buildProject(project :: Project, temp, {})
+			for (_, e in ipairs(errors)) {
+				util.err(e)
+			}
+			if (#errors > 0) {
+				return 1
+			}
+			databases = { temp }
+		}
+	}
+	if (#databases == 0) {
+		fail("render: no databases (name them, or declare them in docs.cluau)")
+	}
+	const options = project != nil && (project :: Project).options || {}
+	const title = options.title || (project != nil && (project :: Project).name) || "Lantern"
+	const out = args.options.out || options.site || "site"
+	const pages, errors = siteLib.render({
+		databases = databases,
+		out = out,
+		projectTitle = title,
+		brand = options.brand || `{title} docs`,
+		homeTitle = options.homeTitle || `{title} documentation`,
+		intro = options.intro || "",
+		footer = footerOf(project),
+		files = project != nil && (project :: Project).files || {},
+	})
+	for (_, e in ipairs(errors)) {
+		util.err(e)
+	}
+	print(`lantern render: {pages} page(s), {#databases} database(s) -> {path.absolute(out)}{#errors > 0 && ` - {#errors} error(s)` || ""}`)
+	if (#errors > 0) {
+		return 1
+	}
+	if (args.flags.serve) {
+		return native.serve(out, tonumber(args.options.port or "8040") :: number)
+	}
+	return 0
+}
+
+const cmdServe = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	return native.serve(args.options.dir || "site", tonumber(args.options.port or "8040") :: number)
+}
+
+const cmdInit = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	const name = args.rest[1] || path.basename(path.absolute("."))
+	if (fs.exists("docs.cluau")) {
+		fail("init: docs.cluau exists")
+	}
+	util.writeFile("docs.cluau", util.replaceAll([[const lantern = require("@lantern/project")
+
+const project = lantern.project("NAME", { title = "NAME" })
+project:sections({ { id = "guide", title = "Guide" } })
+project:pages("docs/manual/**/*.md")
+]], "NAME", name))
+	if (!fs.exists("docs/manual/intro.md")) {
+		util.writeFile("docs/manual/intro.md", util.replaceAll([[---
+title: Introduction
+section: guide
+order: 0
+---
+
+What NAME is, in a sentence. Then the rest.
+]], "NAME", name))
+	}
+	print("lantern init: wrote docs.cluau and docs/manual/intro.md (lantern render --serve shows them)")
+	return 0
+}
+
+function M.main() {
+	const all = process.args
+	const command = all[1]
+	const rest: { string } = {}
+	for (i = 2, #all) {
+		table.insert(rest, all[i])
+	}
+	let code = 0
+	if (command == "build") {
+		code = cmdBuild(rest)
+	} else if (command == "check") {
+		code = cmdCheck(rest)
+	} else if (command == "render") {
+		code = cmdRender(rest)
+	} else if (command == "serve") {
+		code = cmdServe(rest)
+	} else if (command == "init") {
+		code = cmdInit(rest)
+	} else if (command == "version" || command == "--version") {
+		print(`lantern {native.version}`)
+	} else if (command == nil || command == "help" || command == "--help" || command == "-h") {
+		print(kUsage)
+	} else {
+		util.err(kUsage)
+		fail(`unknown command '{command}'`)
+	}
+	process.exit(code)
+}
+
+return M

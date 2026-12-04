@@ -5,6 +5,7 @@
 //                  [--dep <db.json>]... [--build <text>] <page.md>...
 //   lantern check  [--project <docs.cluau>] [--set name=value]... [--prune] [--init-baseline]
 //   lantern render [--project <docs.cluau>] [--set name=value]... [--out <dir>] [--serve [--port N]] [<db.json>...]
+//   lantern combine <db.json>...       (the default project's first)
 //   lantern serve  [--dir <site>] [--port N]
 //   lantern init   [<name>]
 //   lantern version
@@ -23,6 +24,7 @@ const projectLib = require("@lantern/project")
 const buildLib = require("@lantern/build")
 const checkLib = require("@lantern/check")
 const siteLib = require("@lantern/site")
+const combineLib = require("@lantern/combine")
 const types = require("@lantern/types")
 
 type Project = projectLib.Project
@@ -32,9 +34,11 @@ const kUsage = [[usage: lantern <command> [arguments]
 
   build    a database from the project's pages, fragments and producers
   check    the project's gate: links, pages, coverage, its own rules
-  render   the static site from databases (or from the project)
+  render   the static site from databases (or from the project); several projects' make one site
+  combine  check several projects' databases as one: every cross-project link resolves
   serve    serve a rendered site on 127.0.0.1
   init     start a project: a docs.cluau and a first page
+  vocabulary  print the project's vocabulary (its kinds, index pages, names) as JSON
   version  print Lantern's version
 
 Each takes --project <docs.cluau> (default ./docs.cluau) and --set name=value.
@@ -111,6 +115,9 @@ const produced = function(project: Project): { Entry } {
 // `out`; the errors.
 const buildProject = function(project: Project, out: string, deps: { string }): { string } {
 	return buildLib.run({
+		project = project.name,
+		version = project.options.version,
+		vocabulary = projectLib.vocabularyJson(project),
 		plugin = project.name,
 		out = out,
 		build = project.options.version,
@@ -137,7 +144,13 @@ const cmdBuild = function(list: { string }): number {
 			}
 			table.insert(pageList, { file = file, plugin = args.options.plugin })
 		}
+		// A cook names every input; the project, when given, adds its name,
+		// version and vocabulary.
+		const project = if (args.options.project != nil) loadProject(args, true) else nil
 		errors = buildLib.run({
+			project = project != nil && (project :: Project).name || nil,
+			version = project != nil && (project :: Project).options.version || nil,
+			vocabulary = project != nil && projectLib.vocabularyJson(project :: Project) || nil,
 			plugin = args.options.plugin,
 			out = args.options.out,
 			build = args.options.build,
@@ -217,6 +230,8 @@ const cmdRender = function(list: { string }): number {
 	const out = args.options.out || options.site || "site"
 	const pages, errors = siteLib.render({
 		databases = databases,
+		project = project != nil && (project :: Project).name || nil,
+		vocabulary = project != nil && projectLib.vocabularyJson(project :: Project) || nil,
 		out = out,
 		projectTitle = title,
 		brand = options.brand || `{title} docs`,
@@ -234,6 +249,31 @@ const cmdRender = function(list: { string }): number {
 	}
 	if (args.flags.serve) {
 		return native.serve(out, tonumber(args.options.port or "8040") :: number)
+	}
+	return 0
+}
+
+const cmdCombine = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	if (#args.rest < 1) {
+		fail("combine: name the databases (the default project's first)")
+	}
+	const errors = combineLib.check(args.rest)
+	for (_, e in ipairs(errors)) {
+		util.err(e)
+	}
+	print(`lantern combine: {#args.rest} database(s), {#errors} error(s)`)
+	return if (#errors == 0) 0 else 1
+}
+
+// The project's vocabulary as a database carries it (JSON).
+const cmdVocabulary = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	const project = loadProject(args, false)
+	if (project == nil) {
+		print(native.generalVocabulary())
+	} else {
+		print(projectLib.vocabularyJson(project :: Project))
 	}
 	return 0
 }
@@ -285,6 +325,10 @@ function M.main() {
 		code = cmdRender(rest)
 	} else if (command == "serve") {
 		code = cmdServe(rest)
+	} else if (command == "combine") {
+		code = cmdCombine(rest)
+	} else if (command == "vocabulary") {
+		code = cmdVocabulary(rest)
 	} else if (command == "init") {
 		code = cmdInit(rest)
 	} else if (command == "version" || command == "--version") {

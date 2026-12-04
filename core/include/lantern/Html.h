@@ -97,12 +97,15 @@ namespace lantern::html {
 
 	private:
 		bool HasAnchor(std::string_view id, std::string_view anchor) const;
+		// The id a link names from the current page (its project's first).
+		std::string Target(std::string_view id) const;
 
 		const doc::Database& m_Db;
 		HighlighterFor m_Highlight;
 		AnchorsOf m_Anchors;
 		std::vector<std::string> m_Errors;
 		std::string m_CurrentPage;
+		std::string m_Project;
 		std::string m_Root;
 	};
 

@@ -1,6 +1,6 @@
-// The docs site's search: a fuzzy match over search.json (the same ranking
-// idea as the editor's Help panel: a contiguous match beats a scattered
-// one, a name beats a brief, manual pages and types rank first).
+// The docs site's search: a fuzzy match over search.json, ranked as
+// Lantern's database search ranks (a contiguous match beats a scattered one,
+// a name beats a brief, the kinds the project's vocabulary boosts first).
 (function () {
   "use strict";
   var root = window.DOC_ROOT || "";
@@ -30,7 +30,7 @@
     return Math.max(1, s2);
   }
 
-  var boost = { page: 400, type: 300, cvar: 150, cmd: 150, script: 150, "class": 150, enumerator: -200 };
+  var boost = {{boost}};
 
   function search(query) {
     var out = [];

@@ -14,6 +14,10 @@ type Section = types.Section
 type DatabaseFile = types.DatabaseFile
 
 export type Inputs = {
+	project: string?,
+	version: string?,
+	commit: string?,
+	vocabulary: string?, // the vocabulary's JSON form
 	plugin: string,
 	out: string,
 	build: string?,
@@ -27,23 +31,27 @@ export type Inputs = {
 
 const M = {}
 
-// The ids every site and help panel generate (home, the index pages).
-function M.builtInPage(id: string): boolean {
-	if (id == "home") {
+// Whether a link resolves in `db` from inside `project`: an entry, a home
+// page or an index page.
+function M.resolves(db: any, id: string, project: string): boolean { // allow-any: a native database
+	if (db:resolve(id, project) != nil) {
 		return true
 	}
-	for (_, page in ipairs(native.indexPages())) {
-		if (page.id == id) {
-			return true
-		}
+	const localId = string.match(id, "^[^:/]*/(.*)$") || id
+	if (localId == "home") {
+		return true
 	}
-	return false
+	return db:isIndex(id) || (string.find(id, "/", 1, true) == nil && project != "" && db:isIndex(project .. "/" .. id))
 }
 
 // Builds and writes the database; the errors (none when it was written).
 function M.run(inputs: Inputs): { string } {
 	const errors: { string } = {}
-	const db: DatabaseFile = { plugin = inputs.plugin, build = inputs.build || "", sections = inputs.sections || {}, entries = {} }
+	const project = inputs.project || ""
+	const db: { [string]: any } = { // allow-any: the native writer's table
+		project = project, version = inputs.version, commit = inputs.commit, vocabulary = inputs.vocabulary,
+		plugin = inputs.plugin, build = inputs.build || "", sections = inputs.sections || {}, entries = {},
+	}
 	if (inputs.sectionsFile != nil) {
 		const ok, result = pcall(native.readSections, fs.read(inputs.sectionsFile :: string))
 		if (ok) {
@@ -64,17 +72,20 @@ function M.run(inputs: Inputs): { string } {
 	}
 	// The dependencies' databases: link targets, and the page ids taken.
 	const known = native.database()
+	// The dependencies are read as this project's view of them: its
+	// vocabulary first, so a dependency of the same project shares it.
+	known:addFile(native.writeDatabase({ project = project, vocabulary = inputs.vocabulary, plugin = "", build = "", sections = {}, entries = {} }))
 	for (_, dep in ipairs(inputs.deps)) {
-		const ok, result = pcall(native.readDatabase, fs.read(dep))
+		const ok, result = pcall(function() {
+			return known:addFile(fs.read(dep))
+		})
 		if (!ok) {
 			table.insert(errors, `{dep}: {result}`)
 			continue
 		}
-		const depDb = result :: DatabaseFile
 		if (#db.sections == 0) {
-			db.sections = depDb.sections
+			db.sections = (result :: any).sections // allow-any: addFile's summary
 		}
-		known:add(depDb.entries)
 	}
 	const sectionIds: { [string]: boolean } = {}
 	for (_, s in ipairs(db.sections)) {
@@ -98,20 +109,42 @@ function M.run(inputs: Inputs): { string } {
 	for (_, e in ipairs(inputs.extra)) {
 		table.insert(db.entries, e)
 	}
-	const own = native.database(db.entries)
+	const own = native.database()
+	own:addFile(native.writeDatabase(db))
 	for (_, id in ipairs(own:duplicates())) {
 		table.insert(errors, `{inputs.plugin}: {id} is defined twice`)
 	}
+	// The projects the links reach, at the versions the dependencies have.
+	const versions: { [string]: string } = {}
+	for (_, p in ipairs(known:projects())) {
+		versions[p.project] = p.version
+	}
+	const reached: { [string]: boolean } = {}
 	for (_, e in ipairs(db.entries)) {
 		for (_, link in ipairs(native.linkIds((e.brief || "") .. "\n" .. (e.body || "")))) {
-			if (own:find(link) == nil && known:find(link) == nil && !M.builtInPage(link)) {
+			const target = string.match(link, "^([^:/]*)/")
+			// A link into a project no dependency brings is checked where
+			// the projects are combined (lantern combine), not here.
+			const deferred = target != nil && target != project && !known:hasProject(target :: string)
+			if (!deferred && !M.resolves(own, link, project) && !M.resolves(known, link, project)) {
 				table.insert(errors, `{e.source || ""}: {e.id}: the link [[{link}]] names no doc entry`)
+			}
+			if (target != nil && target != project) {
+				reached[target :: string] = true
 			}
 		}
 	}
 	if (#errors > 0) {
 		return errors
 	}
+	const reachList: { { project: string, version: string } } = {}
+	for (p in pairs(reached)) {
+		table.insert(reachList, { project = p, version = versions[p] || "" })
+	}
+	table.sort(reachList, function(a: { project: string, version: string }, b: { project: string, version: string }): boolean {
+		return a.project < b.project
+	})
+	db.reached = reachList
 	util.writeFile(inputs.out, native.writeDatabase(db))
 	return errors
 }

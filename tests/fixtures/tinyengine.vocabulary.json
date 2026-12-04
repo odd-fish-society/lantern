@@ -1,0 +1,1208 @@
+{
+ "chords": {
+  "keyPrefix": "TE_KEY_",
+  "keys": {
+   "BACKSPACE": "Backspace",
+   "DELETE": "Delete",
+   "DOWN": "Down",
+   "END": "End",
+   "ENTER": "Enter",
+   "ESCAPE": "Escape",
+   "HOME": "Home",
+   "LEFT": "Left",
+   "PAGE_DOWN": "Page Down",
+   "PAGE_UP": "Page Up",
+   "RIGHT": "Right",
+   "SPACE": "Space",
+   "TAB": "Tab",
+   "UP": "Up"
+  },
+  "modifiers": [
+   {
+    "label": "Ctrl+",
+    "token": "ModCtrl"
+   },
+   {
+    "label": "Shift+",
+    "token": "ModShift"
+   },
+   {
+    "label": "Alt+",
+    "token": "ModAlt"
+   }
+  ],
+  "none": "NoChord"
+ },
+ "constructors": [
+  {
+   "name": "vec3",
+   "prefix": "glm::dvec3"
+  },
+  {
+   "name": "vec3",
+   "prefix": "glm::vec3"
+  },
+  {
+   "name": "vec4",
+   "prefix": "glm::vec4"
+  },
+  {
+   "name": "vec2",
+   "prefix": "glm::vec2"
+  },
+  {
+   "name": "quat",
+   "prefix": "glm::quat"
+  }
+ ],
+ "indexes": [
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "flag": "Component",
+       "kind": "type"
+      }
+     ]
+    }
+   ],
+   "id": "index:components",
+   "intro": "Every component an entity can have. Add one in the Inspector with Add Component.",
+   "title": "Components"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "heading": "Types",
+     "select": [
+      {
+       "kind": "scripttype"
+      }
+     ],
+     "skipEmpty": true
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "heading": "Functions",
+     "select": [
+      {
+       "kind": "script",
+       "topLevel": true
+      }
+     ],
+     "skipEmpty": true
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "heading": "Components",
+     "select": [
+      {
+       "flag": "Component",
+       "kind": "type"
+      }
+     ]
+    }
+   ],
+   "id": "index:script",
+   "intro": "What a script can call: the value types, the World and Entity functions, and the components' script members.",
+   "title": "Script API"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "class"
+      }
+     ]
+    }
+   ],
+   "id": "index:classes",
+   "intro": "The script classes of the project's content.",
+   "title": "Script classes"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "heading": "Types",
+     "select": [
+      {
+       "kind": "type",
+       "noFlag": "Component"
+      }
+     ]
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "heading": "Enumerations",
+     "select": [
+      {
+       "kind": "enum"
+      }
+     ]
+    }
+   ],
+   "id": "index:types",
+   "title": "Types and enumerations"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link-name"
+      },
+      {
+       "header": "Default",
+       "value": "default"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "group": "prefix",
+     "select": [
+      {
+       "kind": "cvar"
+      }
+     ],
+     "sort": "name"
+    }
+   ],
+   "id": "index:cvars",
+   "intro": "Console variables tune the engine. Set one with `cvar.set <name> <value>` in the Console, `--cvar name=value` on the command line, or the Cvars panel.",
+   "title": "Console variables"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Command",
+       "value": "link-signature"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "cmd"
+      }
+     ]
+    }
+   ],
+   "id": "index:commands",
+   "intro": "Type a command in the Console; `help <name>` shows its page there.",
+   "title": "Console commands"
+  },
+  {
+   "blocks": [
+    {
+     "columns": [
+      {
+       "header": "Where",
+       "value": "first-flag"
+      },
+      {
+       "header": "Shortcut",
+       "value": "link-name"
+      },
+      {
+       "header": "Chord",
+       "value": "chord"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "shortcut"
+      }
+     ],
+     "sort": "first-flag"
+    }
+   ],
+   "id": "index:shortcuts",
+   "intro": "Rebind any of them in the Shortcuts settings.",
+   "title": "Editor shortcuts"
+  }
+ ],
+ "kinds": [
+  {
+   "brief": "never",
+   "folder": "manual",
+   "id": "page",
+   "label": "Manual",
+   "page": true,
+   "search": 400
+  },
+  {
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "type",
+   "label": "Type",
+   "search": 300,
+   "sections": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Default",
+       "value": "default"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "member"
+      },
+      {
+       "flag": "Export",
+       "kind": "field"
+      }
+     ],
+     "title": "Properties"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "documented": true,
+       "kind": "field"
+      }
+     ],
+     "title": "Fields"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link-short"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "script"
+      },
+      {
+       "kind": "method"
+      }
+     ],
+     "title": "Functions"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "signal"
+      }
+     ],
+     "title": "Signals"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "name"
+      },
+      {
+       "header": "Value",
+       "value": "value"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "enumerator"
+      }
+     ],
+     "title": "Values"
+    }
+   ],
+   "variants": [
+    {
+     "flag": "Component",
+     "label": "Component",
+     "strip": "Component"
+    }
+   ]
+  },
+  {
+   "brief": "never",
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    },
+    {
+     "label": "Scope",
+     "prefix": "Scope_",
+     "value": "flag-suffix"
+    }
+   ],
+   "id": "cvar",
+   "label": "Console variable",
+   "search": 150
+  },
+  {
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "cmd",
+   "label": "Console command",
+   "search": 150,
+   "signature": ""
+  },
+  {
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "script",
+   "label": "Script function",
+   "search": 150,
+   "signature": "luau"
+  },
+  {
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "class",
+   "label": "Script class",
+   "search": 150,
+   "sections": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Default",
+       "value": "default"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "member"
+      },
+      {
+       "flag": "Export",
+       "kind": "field"
+      }
+     ],
+     "title": "Properties"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "documented": true,
+       "kind": "field"
+      }
+     ],
+     "title": "Fields"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link-short"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "script"
+      },
+      {
+       "kind": "method"
+      }
+     ],
+     "title": "Functions"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "signal"
+      }
+     ],
+     "title": "Signals"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "name"
+      },
+      {
+       "header": "Value",
+       "value": "value"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "enumerator"
+      }
+     ],
+     "title": "Values"
+    }
+   ]
+  },
+  {
+   "brief": "never",
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "enumerator",
+   "label": "Value",
+   "owners": [
+    "enum"
+   ],
+   "search": -200,
+   "short": true
+  },
+  {
+   "brief": [
+    "Edit",
+    "Script"
+   ],
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    },
+    {
+     "flag": "Script",
+     "label": "In scripts",
+     "value": "script-name"
+    }
+   ],
+   "id": "member",
+   "label": "Property",
+   "owners": [
+    "type"
+   ],
+   "short": true,
+   "typeValues": {
+    "columns": [
+     {
+      "header": "Name",
+      "value": "name"
+     },
+     {
+      "header": "Description",
+      "value": "brief"
+     }
+    ],
+    "kind": "enum",
+    "title": "Values"
+   }
+  },
+  {
+   "brief": "never",
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "enum",
+   "label": "Enumeration",
+   "sections": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Default",
+       "value": "default"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "member"
+      },
+      {
+       "flag": "Export",
+       "kind": "field"
+      }
+     ],
+     "title": "Properties"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "documented": true,
+       "kind": "field"
+      }
+     ],
+     "title": "Fields"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link-short"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "script"
+      },
+      {
+       "kind": "method"
+      }
+     ],
+     "title": "Functions"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "signal"
+      }
+     ],
+     "title": "Signals"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "name"
+      },
+      {
+       "header": "Value",
+       "value": "value"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "enumerator"
+      }
+     ],
+     "title": "Values"
+    }
+   ]
+  },
+  {
+   "brief": [
+    "Export"
+   ],
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "field",
+   "label": "Script property",
+   "owners": [
+    "class"
+   ],
+   "short": true
+  },
+  {
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "method",
+   "label": "Script method",
+   "owners": [
+    "class"
+   ],
+   "short": true,
+   "signature": "luau"
+  },
+  {
+   "child": true,
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "signal",
+   "label": "Signal",
+   "owners": [
+    "class"
+   ],
+   "short": true
+  },
+  {
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "always": true,
+     "empty": "none",
+     "label": "Default chord",
+     "value": "chord"
+    },
+    {
+     "label": "Where",
+     "value": "first-flag"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "shortcut",
+   "label": "Shortcut"
+  },
+  {
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "setting",
+   "label": "Setting"
+  },
+  {
+   "brief": "never",
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "action",
+   "label": "Input action"
+  },
+  {
+   "brief": "never",
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "asset",
+   "label": "Asset type"
+  },
+  {
+   "brief": "never",
+   "facts": [
+    {
+     "label": "Type",
+     "value": "type"
+    },
+    {
+     "label": "Default",
+     "value": "default"
+    },
+    {
+     "label": "Range",
+     "value": "range"
+    }
+   ],
+   "id": "scripttype",
+   "label": "Script type",
+   "sections": [
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Default",
+       "value": "default"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "member"
+      },
+      {
+       "flag": "Export",
+       "kind": "field"
+      }
+     ],
+     "title": "Properties"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Type",
+       "value": "type"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "documented": true,
+       "kind": "field"
+      }
+     ],
+     "title": "Fields"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link-short"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "script"
+      },
+      {
+       "kind": "method"
+      }
+     ],
+     "title": "Functions"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "link"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "signal"
+      }
+     ],
+     "title": "Signals"
+    },
+    {
+     "columns": [
+      {
+       "header": "Name",
+       "value": "name"
+      },
+      {
+       "header": "Value",
+       "value": "value"
+      },
+      {
+       "header": "Description",
+       "value": "brief"
+      }
+     ],
+     "select": [
+      {
+       "kind": "enumerator"
+      }
+     ],
+     "title": "Values"
+    }
+   ]
+  }
+ ],
+ "tags": [
+  {
+   "flag": "Replicated"
+  },
+  {
+   "flag": "Sim"
+  },
+  {
+   "flag": "Presentation"
+  },
+  {
+   "flag": "ReadOnly"
+  },
+  {
+   "flag": "Transient"
+  },
+  {
+   "flag": "Script",
+   "kinds": [
+    "member"
+   ],
+   "text": "scriptable"
+  }
+ ],
+ "types": {
+  "names": {
+   "AssetID": "asset id",
+   "TinyEngine::AssetID": "asset id",
+   "bool": "boolean",
+   "double": "number",
+   "float": "number",
+   "glm::dvec3": "vec3",
+   "glm::mat4": "mat4",
+   "glm::quat": "quat",
+   "glm::vec2": "vec2",
+   "glm::vec3": "vec3",
+   "glm::vec4": "vec4",
+   "int": "integer",
+   "int32_t": "integer",
+   "int64_t": "integer",
+   "size_t": "integer",
+   "std::string": "string",
+   "uint16_t": "integer",
+   "uint32_t": "integer",
+   "uint64_t": "integer",
+   "uint8_t": "integer"
+  },
+  "stripNamespace": true,
+  "stripSuffix": "Component",
+  "templates": [
+   {
+    "label": "{} asset",
+    "prefix": "AssetRef<"
+   },
+   {
+    "label": "list of {}",
+    "prefix": "std::vector<",
+    "recurse": true
+   }
+  ]
+ }
+}

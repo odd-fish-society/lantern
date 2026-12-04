@@ -1,0 +1,4 @@
+const lantern = require("@lantern/project")
+
+const project = lantern.project("beta", { title = "Beta", version = "1.2.0" })
+project:fragments("beta.docs.json")

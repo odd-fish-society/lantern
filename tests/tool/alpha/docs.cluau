@@ -1,0 +1,13 @@
+const lantern = require("@lantern/project")
+
+const project = lantern.project("alpha", { title = "Alpha", version = "0.3.0" })
+project:sections({ { id = "guide", title = "Guide" } })
+project:pages("docs/manual/**/*.md")
+project:fragments("alpha.docs.json")
+project:kind("member", { label = "Field" })
+project:coverage({ baseline = "coverage.baseline.txt" })
+project:rule("no-todo", function(e, report) {
+	if (string.find((e.brief || "") .. (e.body || ""), "TODO", 1, true)) {
+		report("the user doc says TODO")
+	}
+})

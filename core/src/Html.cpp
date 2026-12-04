@@ -67,36 +67,57 @@ namespace lantern::html {
 	void Renderer::BeginPage(std::string_view id)
 	{
 		m_CurrentPage = std::string(id);
-		m_Root = RootFor(doc::SitePath(id));
+		m_Root = RootFor(doc::SitePath(id, m_Db));
+		// Links on the page resolve in its project first.
+		if (const doc::Entry* e = m_Db.Find(id))
+			m_Project = e->Project;
+		else
+		{
+			const std::string_view project = doc::SplitProject(id).first;
+			m_Project = project.empty() ? m_Db.DefaultProject() : std::string(project);
+		}
+	}
+
+	std::string Renderer::Target(std::string_view id) const
+	{
+		if (const doc::Entry* e = m_Db.Resolve(id, m_Project))
+			return e->Id;
+		// An index page or a home page of the page's project, written
+		// without the project.
+		if (doc::SplitProject(id).first.empty() && m_Project != m_Db.DefaultProject())
+		{
+			const std::string qualified = doc::Qualify(m_Project, id);
+			if (id == "home" || m_Db.FindIndex(qualified))
+				return qualified;
+		}
+		return std::string(id);
 	}
 
 	std::string Renderer::Href(std::string_view target) const
 	{
 		const auto [id, anchor] = md::SplitAnchor(target);
-		return m_Root + doc::SitePath(id) + (anchor.empty() ? std::string() : "#" + std::string(anchor));
+		return m_Root + doc::SitePath(Target(id), m_Db) + (anchor.empty() ? std::string() : "#" + std::string(anchor));
 	}
 
 	bool Renderer::Resolves(std::string_view target) const
 	{
-		const std::string_view id = md::SplitAnchor(target).first;
-		if (id == "home" || m_Db.Find(id))
+		const std::string id = Target(md::SplitAnchor(target).first);
+		if (const auto [project, local] = doc::SplitProject(id); local == "home")
+			return project.empty() || m_Db.HasProject(project);
+		if (m_Db.Find(id))
 			return true;
-		for (const auto& page : doc::IndexPages())
-			if (page.Id == id)
-				return true;
-		return false;
+		return m_Db.FindIndex(id) != nullptr;
 	}
 
 	std::string Renderer::LabelOf(std::string_view target) const
 	{
-		const std::string_view id = md::SplitAnchor(target).first;
-		if (id == "home")
+		const std::string id = Target(md::SplitAnchor(target).first);
+		if (doc::SplitProject(id).second == "home")
 			return "Home";
-		for (const auto& page : doc::IndexPages())
-			if (page.Id == id)
-				return page.Title;
+		if (const doc::IndexPage* page = m_Db.FindIndex(id))
+			return page->Title;
 		const doc::Entry* e = m_Db.Find(id);
-		return e ? doc::DisplayName(*e) : std::string(id);
+		return e ? doc::DisplayName(*e, m_Db) : std::string(md::SplitAnchor(target).first);
 	}
 
 	std::string Renderer::Inlines(const std::vector<md::Inline>& inlines)
@@ -138,7 +159,7 @@ namespace lantern::html {
 					m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no doc entry");
 					out += "<a class=\"dead\" title=\"no such page\">" + Escape(label) + "</a>";
 				}
-				else if (!anchor.empty() && m_Anchors && !HasAnchor(id, anchor))
+				else if (!anchor.empty() && m_Anchors && !HasAnchor(Target(id), anchor))
 				{
 					m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no heading of its page");
 					out += "<a href=\"" + Escape(Href(id)) + "\">" + Escape(label) + "</a>";
@@ -280,18 +301,33 @@ namespace lantern::html {
 		auto link = [&](std::string_view id, std::string_view label) {
 			out += "    <a href=\"" + Escape(Href(id)) + "\"" + (id == current ? " class=\"current\"" : "") + ">" + Escape(label) + "</a>\n";
 		};
-		for (const doc::Section& section : sections)
+		// The page's project's sections and index pages (the default
+		// project's sections are the ones given).
+		const bool own = m_Project == m_Db.DefaultProject();
+		for (const doc::Section& section : own ? sections : m_Db.SectionsOf(m_Project))
 		{
-			const auto pages = doc::SectionPages(m_Db, section.Id);
+			const auto pages = doc::SectionPages(m_Db, m_Project, section.Id);
 			if (pages.empty())
 				continue;
 			out += "    <h2>" + Escape(section.Title) + "</h2>\n";
 			for (const doc::Entry* page : pages)
 				link(page->Id, page->Name);
 		}
-		out += "    <h2>Reference</h2>\n";
-		for (const auto& page : doc::IndexPages())
-			link(page.Id, page.Title);
+		std::vector<std::pair<std::string, const doc::IndexPage*>> indexes;
+		for (const auto& entry : m_Db.IndexPages())
+			if (doc::SplitProject(entry.first).first == (own ? std::string_view() : std::string_view(m_Project)))
+				indexes.push_back(entry);
+		if (!indexes.empty())
+			out += "    <h2>Reference</h2>\n";
+		for (const auto& [id, page] : indexes)
+			link(id, page->Title);
+		// A combined site: every project's home.
+		if (m_Db.Projects().size() > 1)
+		{
+			out += "    <h2>Projects</h2>\n";
+			for (const doc::Reach& p : m_Db.Projects())
+				link(doc::Qualify(p.Project, "home"), p.Project);
+		}
 		return out;
 	}
 

@@ -1,0 +1,7 @@
+{
+ "entries": [
+  { "id": "type:Alpha", "kind": "type", "name": "Alpha", "brief": "The alpha type, built on [[beta/type:Beta]].", "seeAlso": [ "page:intro" ] },
+  { "id": "member:Alpha.count", "kind": "member", "name": "Alpha.count", "type": "int", "default": "3", "brief": "How many." },
+  { "id": "function:alpha::make", "kind": "function", "name": "alpha::make", "signature": "Alpha make(int count)" }
+ ]
+}

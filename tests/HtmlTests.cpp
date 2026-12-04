@@ -4,6 +4,7 @@
 
 #include "hamr/test.h"
 #include "lantern/Html.h"
+#include "Fixtures.h"
 
 #include <string>
 #include <vector>
@@ -25,7 +26,7 @@ namespace lantern_html_tests {
 			page.Kind = "page";
 			page.Name = "Introduction";
 			page.Section = "start";
-			doc::Database db;
+			doc::Database db = lantern_test_fixtures::TinyEngine();
 			db.Add({ type, page });
 			return db;
 		}
@@ -61,10 +62,11 @@ namespace lantern_html_tests {
 		html::Renderer r(db);
 		r.BeginPage("page:start/intro");
 		CHECK(r.Resolves("home"));
-		CHECK(r.Resolves("index:cvars"));
+		CHECK(r.Resolves("index:components"));
+		CHECK(!r.Resolves("index:cvars")); // nothing to list: no page
 		CHECK(r.Resolves("type:LightComponent"));
 		CHECK(!r.Resolves("type:Nope"));
-		CHECK(r.LabelOf("index:cvars") == "Console variables");
+		CHECK(r.LabelOf("index:components") == "Components");
 		CHECK(r.LabelOf("type:LightComponent") == "Light");
 		CHECK(r.LabelOf("type:Nope") == "type:Nope");
 		CHECK(r.Page("[[type:LightComponent]], [[home|Start]] and [[type:Nope]].")

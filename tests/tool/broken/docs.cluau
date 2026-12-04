@@ -1,0 +1,5 @@
+const lantern = require("@lantern/project")
+
+const project = lantern.project("broken", { title = "Broken" })
+project:sections({ { id = "guide", title = "Guide" } })
+project:pages("docs/manual/**/*.md")

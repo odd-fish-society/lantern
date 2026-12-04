@@ -16,6 +16,10 @@ type DatabaseFile = types.DatabaseFile
 
 export type SiteOptions = {
 	databases: { string },
+	// The project and its vocabulary (JSON), added ahead of the databases
+	// so it is the default project and its words are used.
+	project: string?,
+	vocabulary: string?,
 	out: string,
 	projectTitle: string,
 	brand: string,
@@ -27,25 +31,51 @@ export type SiteOptions = {
 
 const M = {}
 
+const kReserved: { [string]: boolean } = {}
+for (_, word in ipairs({ "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else",
+		"enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new",
+		"null", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while",
+		"with", "yield" })) {
+	kReserved[word] = true
+}
+
+// The search box's ranking boosts by kind, as a JavaScript object literal
+// (`{ page: 400, "class": 150 }`).
+function M.boostObject(boosts: { { kind: string, boost: number } }): string {
+	if (#boosts == 0) {
+		return "{}"
+	}
+	const parts: { string } = {}
+	for (_, b in ipairs(boosts)) {
+		const key = if (kReserved[b.kind] || string.match(b.kind, "^[%a_$][%w_$]*$") == nil) `"{b.kind}"` else b.kind
+		table.insert(parts, `{key}: {b.boost}`)
+	}
+	return "{ " .. table.concat(parts, ", ") .. " }"
+}
+
 // Renders the site; the number of pages and the errors (sorted, each once).
 function M.render(options: SiteOptions): (number, { string }) {
 	const errors: { string } = {}
 	const db = native.database()
+	if (options.project != nil) {
+		db:addFile(native.writeDatabase({ project = options.project, vocabulary = options.vocabulary, plugin = "", build = "", sections = {}, entries = {} }))
+	}
 	let sections: { Section } = {}
 	let build = ""
 	for (_, file in ipairs(options.databases)) {
-		const ok, result = pcall(native.readDatabase, fs.read(file))
+		const ok, result = pcall(function() {
+			return db:addFile(fs.read(file))
+		})
 		if (!ok) {
 			return 0, { `{file}: {result}` }
 		}
-		const d = result :: DatabaseFile
+		const d = result :: any // allow-any: addFile's summary
 		if (#sections == 0) {
 			sections = d.sections
 		}
 		if (build == "") {
 			build = d.build
 		}
-		db:add(d.entries)
 	}
 	table.sort(sections, function(a: Section, b: Section): boolean {
 		return a.order < b.order
@@ -61,7 +91,7 @@ function M.render(options: SiteOptions): (number, { string }) {
 	let pages = 0
 	const renderer = native.renderer(db, true)
 	const emit = function(id: string, title: string, markdown: string) {
-		const file = native.sitePath(id)
+		const file = db:sitePath(id)
 		renderer:begin(id)
 		let page = shell
 		page = util.replaceAll(page, "{{title}}", native.escapeHtml(title))
@@ -77,7 +107,12 @@ function M.render(options: SiteOptions): (number, { string }) {
 	}
 
 	emit("home", "Home", db:home(sections, options.homeTitle, options.intro))
-	for (_, index in ipairs(native.indexPages())) {
+	for (_, p in ipairs(db:projects())) {
+		if (p.project != db:projects()[1].project) {
+			emit(`{p.project}/home`, p.project, db:projectHome(p.project))
+		}
+	}
+	for (_, index in ipairs(db:indexPages())) {
 		emit(index.id, index.title, db:index(index.id))
 	}
 	const search: { string } = {}
@@ -94,12 +129,11 @@ function M.render(options: SiteOptions): (number, { string }) {
 		emit(e.id, name, md)
 		table.insert(search, "{\"i\":" .. native.jsonString(e.id) .. ",\"n\":" .. native.jsonString(e.name || "") .. ",\"d\":"
 			.. native.jsonString(name) .. ",\"c\":" .. native.jsonString(e.kind || "") .. ",\"k\":" .. native.jsonString(db:kindLabel(e.id))
-			.. ",\"b\":" .. native.jsonString(e.brief || "") .. ",\"p\":" .. native.jsonString(native.sitePath(e.id)) .. "}")
+			.. ",\"b\":" .. native.jsonString(e.brief || "") .. ",\"p\":" .. native.jsonString(db:sitePath(e.id)) .. "}")
 	}
 	util.writeFile(path.join(options.out, "search.json"), "[\n" .. table.concat(search, ",\n") .. "\n]\n")
-	for (_, name in ipairs({ "style.css", "search.js" })) {
-		util.writeFile(path.join(options.out, name), native.siteFile(name) :: string)
-	}
+	util.writeFile(path.join(options.out, "style.css"), native.siteFile("style.css") :: string)
+	util.writeFile(path.join(options.out, "search.js"), util.replaceAll(native.siteFile("search.js") :: string, "{{boost}}", M.boostObject(db:searchBoosts())))
 	const destinations: { string } = {}
 	for (to in pairs(options.files)) {
 		table.insert(destinations, to)

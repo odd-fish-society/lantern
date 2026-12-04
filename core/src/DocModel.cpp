@@ -1,10 +1,9 @@
-#include "lantern/DocModel.h"
+// The comment reader and the JSON forms: a fragment's entries, a database
+// file (its project, sections, vocabulary and entries), a sections file.
+
+#include "Internal.h"
 
 #include "lantern/Markdown.h"
-
-#include "rapidjson/document.h"
-#include "rapidjson/prettywriter.h"
-#include "rapidjson/stringbuffer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -161,7 +160,9 @@ namespace lantern::doc {
 	{
 		using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
 
-		constexpr int kSchema = 1;
+		// 2: a database carries its project, version, commit, the projects its
+		// links reach, and its vocabulary. A fragment reads the same in both.
+		constexpr int kSchema = 2;
 
 		void WriteEntry(Writer& writer, const Entry& e)
 		{
@@ -343,15 +344,41 @@ namespace lantern::doc {
 		rapidjson::StringBuffer buffer;
 		Writer writer(buffer);
 		writer.SetIndent(' ', 1);
+		auto str = [&](const char* key, const std::string& value) {
+			writer.Key(key);
+			writer.String(value.c_str(), (rapidjson::SizeType)value.size());
+		};
 		writer.StartObject();
 		writer.Key("schema");
 		writer.Int(kSchema);
-		writer.Key("plugin");
-		writer.String(db.Plugin.c_str(), (rapidjson::SizeType)db.Plugin.size());
-		writer.Key("build");
-		writer.String(db.Build.c_str(), (rapidjson::SizeType)db.Build.size());
+		if (!db.Project.empty())
+			str("project", db.Project);
+		if (!db.Version.empty())
+			str("version", db.Version);
+		if (!db.Commit.empty())
+			str("commit", db.Commit);
+		str("plugin", db.Plugin);
+		str("build", db.Build);
 		writer.Key("sections");
 		WriteSections(writer, db.Sections);
+		if (!db.Reached.empty())
+		{
+			writer.Key("reached");
+			writer.StartArray();
+			for (const Reach& r : db.Reached)
+			{
+				writer.StartObject();
+				str("project", r.Project);
+				str("version", r.Version);
+				writer.EndObject();
+			}
+			writer.EndArray();
+		}
+		if (!db.Vocab.Empty())
+		{
+			writer.Key("vocabulary");
+			WriteVocabularyValue(writer, db.Vocab);
+		}
 		writer.Key("entries");
 		writer.StartArray();
 		for (const Entry& e : db.Entries)
@@ -372,11 +399,22 @@ namespace lantern::doc {
 		}
 		if (!CheckSchema(doc, error))
 			return false;
-		if (doc.HasMember("plugin") && doc["plugin"].IsString())
-			out.Plugin = doc["plugin"].GetString();
-		if (doc.HasMember("build") && doc["build"].IsString())
-			out.Build = doc["build"].GetString();
+		auto str = [&](const char* key) {
+			const auto it = doc.FindMember(key);
+			return it != doc.MemberEnd() && it->value.IsString() ? std::string(it->value.GetString(), it->value.GetStringLength()) : std::string();
+		};
+		out.Project = str("project");
+		out.Version = str("version");
+		out.Commit = str("commit");
+		out.Plugin = str("plugin");
+		out.Build = str("build");
 		if (doc.HasMember("sections") && doc["sections"].IsArray() && !ReadSections(doc["sections"], out.Sections, error))
+			return false;
+		if (const auto it = doc.FindMember("reached"); it != doc.MemberEnd() && it->value.IsArray())
+			for (const auto& r : it->value.GetArray())
+				if (r.IsObject() && r.HasMember("project") && r["project"].IsString())
+					out.Reached.push_back({ r["project"].GetString(), r.HasMember("version") && r["version"].IsString() ? r["version"].GetString() : "" });
+		if (const auto it = doc.FindMember("vocabulary"); it != doc.MemberEnd() && !ReadVocabularyValue(it->value, out.Vocab, error))
 			return false;
 		return ReadEntries(doc["entries"], out.Entries, error);
 	}
@@ -398,681 +436,6 @@ namespace lantern::doc {
 		std::vector<std::string> out;
 		for (const std::string& target : md::DocLinks(md::Parse(markdown)))
 			out.emplace_back(md::SplitAnchor(target).first);
-		return out;
-	}
-
-	namespace
-	{
-		// The kinds that live under an owner (`<kind>:<Owner>.<name>`).
-		bool IsChildKind(std::string_view kind)
-		{
-			return kind == "member" || kind == "script" || kind == "enumerator" || kind == "signal" || kind == "method" || kind == "field";
-		}
-	}
-
-	void Database::Add(std::vector<Entry> entries)
-	{
-		for (Entry& e : entries)
-		{
-			if (m_Index.count(e.Id))
-			{
-				m_Duplicates.push_back(e.Id);
-				continue;
-			}
-			const size_t at = m_Entries.size();
-			m_Index.emplace(e.Id, at);
-			if (IsChildKind(e.Kind))
-				if (const size_t colon = e.Id.find(':'); colon != std::string::npos)
-					if (const size_t dot = e.Id.rfind('.'); dot != std::string::npos && dot > colon)
-						m_Children[e.Id.substr(colon + 1, dot - colon - 1)].push_back(at);
-			// Each id the entry links, once (its text, then its see-also).
-			std::vector<std::string> links = LinkIds(e.Brief + "\n" + e.Body);
-			links.insert(links.end(), e.SeeAlso.begin(), e.SeeAlso.end());
-			std::sort(links.begin(), links.end());
-			links.erase(std::unique(links.begin(), links.end()), links.end());
-			for (const std::string& link : links)
-				if (link != e.Id)
-					m_Backlinks[link].push_back(at);
-			m_Entries.push_back(std::move(e));
-		}
-	}
-
-	void Database::Clear()
-	{
-		m_Entries.clear();
-		m_Index.clear();
-		m_Children.clear();
-		m_Backlinks.clear();
-		m_Duplicates.clear();
-	}
-
-	const Entry* Database::Find(std::string_view id) const
-	{
-		const auto it = m_Index.find(id);
-		return it == m_Index.end() ? nullptr : &m_Entries[it->second];
-	}
-
-	std::vector<const Entry*> Database::Children(std::string_view typeName) const
-	{
-		std::vector<const Entry*> out;
-		if (const auto it = m_Children.find(typeName); it != m_Children.end())
-			for (size_t at : it->second)
-				out.push_back(&m_Entries[at]);
-		return out;
-	}
-
-	std::vector<const Entry*> Database::Backlinks(std::string_view id) const
-	{
-		std::vector<const Entry*> out;
-		if (const auto it = m_Backlinks.find(id); it != m_Backlinks.end())
-			for (size_t at : it->second)
-				out.push_back(&m_Entries[at]);
-		return out;
-	}
-
-	int MatchScore(std::string_view query, std::string_view text)
-	{
-		if (query.empty())
-			return 1;
-		auto lower = [](char c) { return (char)std::tolower((unsigned char)c); };
-		// A contiguous match ranks above a scattered one; a match at the
-		// start or after a separator ranks above one mid-word.
-		std::string q, t;
-		for (char c : query)
-			q += lower(c);
-		for (char c : text)
-			t += lower(c);
-		if (const size_t at = t.find(q); at != std::string::npos)
-		{
-			int score = 1000 - (int)std::min<size_t>(at, 200) - (int)std::min<size_t>(t.size(), 200) / 4;
-			if (at == 0 || !std::isalnum((unsigned char)t[at - 1]))
-				score += 300;
-			if (t.size() == q.size())
-				score += 500;
-			return score;
-		}
-		int score = 0;
-		size_t ti = 0;
-		for (size_t qi = 0; qi < q.size(); qi++)
-		{
-			const size_t at = t.find(q[qi], ti);
-			if (at == std::string::npos)
-				return 0;
-			score += at == ti ? 8 : 2;
-			if (at == 0 || !std::isalnum((unsigned char)t[at - 1]))
-				score += 6;
-			ti = at + 1;
-		}
-		return std::max(1, score);
-	}
-
-	std::vector<const Entry*> Database::Search(std::string_view query, size_t limit, std::string_view kindPrefix) const
-	{
-		std::vector<std::pair<int, const Entry*>> scored;
-		for (const Entry& e : m_Entries)
-		{
-			if (!kindPrefix.empty() && e.Id.compare(0, kindPrefix.size(), kindPrefix) != 0)
-				continue;
-			const std::string name = DisplayName(e);
-			int score = std::max(MatchScore(query, name) * 4, MatchScore(query, e.Name) * 4);
-			if (score == 0 && query.size() >= 3)
-				score = MatchScore(query, e.Brief) > 900 ? 300 : 0;
-			if (score == 0)
-				continue;
-			// The kinds a user looks up first.
-			if (e.Kind == "page")
-				score += 400;
-			else if (e.Kind == "type")
-				score += 300;
-			else if (e.Kind == "cvar" || e.Kind == "cmd" || e.Kind == "script" || e.Kind == "class")
-				score += 150;
-			else if (e.Kind == "enumerator")
-				score -= 200;
-			if (e.Brief.empty() && e.Body.empty())
-				score -= 100;
-			scored.push_back({ score, &e });
-		}
-		std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-		std::vector<const Entry*> out;
-		for (size_t i = 0; i < scored.size() && i < limit; i++)
-			out.push_back(scored[i].second);
-		return out;
-	}
-
-	namespace
-	{
-		bool HasFlag(const Entry& e, std::string_view flag)
-		{
-			return std::find(e.Flags.begin(), e.Flags.end(), flag) != e.Flags.end();
-		}
-
-		std::string ShortName(const std::string& name)
-		{
-			const size_t dot = name.rfind('.');
-			return dot == std::string::npos ? name : name.substr(dot + 1);
-		}
-
-		std::string StripComponent(std::string name)
-		{
-			if (name.size() > 9 && name.compare(name.size() - 9, 9, "Component") == 0)
-				name.resize(name.size() - 9);
-			return name;
-		}
-
-		// A table cell: a pipe or a newline would end it.
-		std::string Cell(std::string_view text)
-		{
-			std::string out;
-			for (char c : text)
-			{
-				if (c == '|')
-					out += "\\|";
-				else if (c == '\n')
-					out += ' ';
-				else
-					out += c;
-			}
-			return out;
-		}
-
-		std::string Code(std::string_view text)
-		{
-			return text.empty() ? std::string() : md::CodeSpan(text);
-		}
-
-		std::string DefaultLabel(std::string_view value)
-		{
-			std::string v(TrimView(value));
-			if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
-				return v.substr(1, v.size() - 2);
-			// 1.0f -> 1.0, everywhere in the value; a hexadecimal number's
-			// digit f stays (0x1f).
-			{
-				std::string out;
-				for (size_t i = 0; i < v.size(); i++)
-				{
-					if (v[i] == 'f' && i > 0 && (std::isdigit((unsigned char)v[i - 1]) || v[i - 1] == '.')
-						&& (i + 1 == v.size() || !std::isalnum((unsigned char)v[i + 1])))
-					{
-						size_t start = i;
-						while (start > 0 && (std::isalnum((unsigned char)v[start - 1]) || v[start - 1] == '.'))
-							start--;
-						const bool hex = i - start >= 2 && v[start] == '0' && (v[start + 1] == 'x' || v[start + 1] == 'X');
-						if (!hex)
-							continue;
-					}
-					out += v[i];
-				}
-				v = out;
-			}
-			// A brace initializer reads as a tuple: { 0.0, 1.0 } -> (0.0, 1.0).
-			if (v.size() >= 2 && v.front() == '{' && v.back() == '}')
-			{
-				const std::string inner(TrimView(std::string_view(v).substr(1, v.size() - 2)));
-				return inner.empty() ? std::string() : "(" + inner + ")";
-			}
-			for (const char* prefix : { "glm::dvec3", "glm::vec3", "glm::vec4", "glm::vec2", "glm::quat" })
-				if (v.rfind(prefix, 0) == 0)
-				{
-					v = v.substr(5);
-					if (v.rfind("dvec", 0) == 0)
-						v.erase(0, 1);
-					// vec3(1.0f) / vec3{ 0.0f, 1.0f, 0.0f }: drop the f suffixes.
-					std::string out;
-					for (size_t i = 0; i < v.size(); i++)
-						if (!(v[i] == 'f' && i > 0 && (std::isdigit((unsigned char)v[i - 1]) || v[i - 1] == '.')))
-							out += v[i];
-					return out;
-				}
-			// An enum value (PhysicsMotion::Dynamic): the value's name.
-			if (const size_t colon = v.rfind("::"); colon != std::string::npos && v.find('(') == std::string::npos
-				&& v.find('{') == std::string::npos)
-				return v.substr(colon + 2);
-			if (v == "{}")
-				return {};
-			return v;
-		}
-
-		std::string RangeLabel(std::string_view range)
-		{
-			std::string out;
-			const size_t dots = range.find("..");
-			if (dots == std::string_view::npos)
-				return std::string(range);
-			return DefaultLabel(range.substr(0, dots)) + " to " + DefaultLabel(range.substr(dots + 2));
-		}
-	}
-
-	std::string TypeLabel(std::string_view cppType)
-	{
-		std::string t(TrimView(cppType));
-		static const std::pair<const char*, const char*> kNames[] = {
-			{ "glm::dvec3", "vec3" }, { "glm::vec3", "vec3" }, { "glm::vec2", "vec2" }, { "glm::vec4", "vec4" },
-			{ "glm::quat", "quat" }, { "glm::mat4", "mat4" }, { "std::string", "string" }, { "bool", "boolean" },
-			{ "float", "number" }, { "double", "number" }, { "int", "integer" }, { "int32_t", "integer" },
-			{ "uint32_t", "integer" }, { "uint64_t", "integer" }, { "int64_t", "integer" }, { "uint8_t", "integer" },
-			{ "uint16_t", "integer" }, { "size_t", "integer" }, { "TinyEngine::AssetID", "asset id" }, { "AssetID", "asset id" },
-		};
-		for (const auto& [from, to] : kNames)
-			if (t == from)
-				return to;
-		if (t.rfind("AssetRef<", 0) == 0 && t.back() == '>')
-			return t.substr(9, t.size() - 10) + " asset";
-		if (t.rfind("std::vector<", 0) == 0 && t.back() == '>')
-			return "list of " + TypeLabel(std::string_view(t).substr(12, t.size() - 13));
-		if (const size_t colon = t.rfind("::"); colon != std::string::npos)
-			t = t.substr(colon + 2);
-		return StripComponent(t);
-	}
-
-	std::string ChordLabel(std::string_view expression)
-	{
-		std::string e(expression);
-		if (e.find("NoChord") != std::string::npos || e.empty())
-			return {};
-		std::string key;
-		if (const size_t k = e.find("TE_KEY_"); k != std::string::npos)
-		{
-			size_t end = k + 7;
-			while (end < e.size() && (std::isalnum((unsigned char)e[end]) || e[end] == '_'))
-				end++;
-			key = e.substr(k + 7, end - k - 7);
-			static const std::pair<const char*, const char*> kKeys[] = {
-				{ "ESCAPE", "Escape" }, { "DELETE", "Delete" }, { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" },
-				{ "DOWN", "Down" }, { "ENTER", "Enter" }, { "TAB", "Tab" }, { "SPACE", "Space" }, { "BACKSPACE", "Backspace" },
-				{ "HOME", "Home" }, { "END", "End" }, { "PAGE_UP", "Page Up" }, { "PAGE_DOWN", "Page Down" },
-			};
-			for (const auto& [from, to] : kKeys)
-				if (key == from)
-					key = to;
-		}
-		std::string out;
-		if (e.find("ModCtrl") != std::string::npos)
-			out += "Ctrl+";
-		if (e.find("ModShift") != std::string::npos)
-			out += "Shift+";
-		if (e.find("ModAlt") != std::string::npos)
-			out += "Alt+";
-		return out + key;
-	}
-
-	std::string DisplayName(const Entry& e)
-	{
-		if (e.Kind == "type")
-			return HasFlag(e, "Component") ? StripComponent(e.Name) : e.Name;
-		if (e.Kind == "member" || e.Kind == "enumerator" || e.Kind == "field" || e.Kind == "signal" || e.Kind == "method")
-			return ShortName(e.Name);
-		return e.Name;
-	}
-
-	std::string KindLabel(const Entry& e)
-	{
-		if (e.Kind == "type")
-			return HasFlag(e, "Component") ? "Component" : "Type";
-		static const std::pair<const char*, const char*> kLabels[] = {
-			{ "member", "Property" }, { "enum", "Enumeration" }, { "enumerator", "Value" }, { "script", "Script function" },
-			{ "cvar", "Console variable" }, { "cmd", "Console command" }, { "shortcut", "Shortcut" }, { "setting", "Setting" },
-			{ "action", "Input action" }, { "page", "Manual" }, { "class", "Script class" }, { "field", "Script property" },
-			{ "method", "Script method" }, { "signal", "Signal" }, { "asset", "Asset type" }, { "scripttype", "Script type" },
-		};
-		for (const auto& [kind, label] : kLabels)
-			if (e.Kind == kind)
-				return label;
-		return e.Kind;
-	}
-
-	std::string PageMarkdown(const Entry& e, const Database& db, std::string_view live)
-	{
-		std::string md;
-		const std::string title = DisplayName(e);
-		md += "# " + title + "\n\n";
-		if (e.Kind == "page")
-		{
-			md += e.Body + "\n";
-			return md;
-		}
-		// The kind line: the kind, the owner, the flags that change what a
-		// user may do with it.
-		std::string kind = "*" + KindLabel(e) + "*";
-		if (e.Kind == "member" || e.Kind == "enumerator" || e.Kind == "field" || e.Kind == "signal" || e.Kind == "method")
-		{
-			const std::string owner = e.Name.substr(0, e.Name.rfind('.'));
-			const std::string ownerId = (e.Kind == "enumerator" ? "enum:" : e.Kind == "member" ? "type:" : "class:") + owner;
-			if (db.Find(ownerId))
-				kind += " of [[" + ownerId + "]]";
-		}
-		std::vector<std::string> tags;
-		for (const char* flag : { "Replicated", "Sim", "Presentation", "ReadOnly", "Transient" })
-			if (HasFlag(e, flag))
-				tags.push_back(flag);
-		if (HasFlag(e, "Script") && e.Kind == "member")
-			tags.push_back("scriptable");
-		for (const std::string& tag : tags)
-			kind += " · " + tag;
-		md += kind + "\n\n";
-		if (!e.Deprecated.empty())
-			md += "> [!WARNING]\n> Deprecated: " + e.Deprecated + "\n\n";
-		if (!e.Signature.empty() && (e.Kind == "cmd" || e.Kind == "script" || e.Kind == "method"))
-			md += "```" + std::string(e.Kind == "cmd" ? "" : "luau") + "\n" + e.Signature + "\n```\n\n";
-		if (!e.Brief.empty())
-			md += e.Brief + "\n\n";
-		else if (e.Body.empty())
-			md += "*No description yet.*\n\n";
-		if (!e.Body.empty())
-			md += e.Body + "\n\n";
-
-		// The entry's own facts.
-		std::vector<std::pair<std::string, std::string>> facts;
-		if (!e.Type.empty())
-			facts.push_back({ "Type", Code(TypeLabel(e.Type)) });
-		if (e.Kind == "shortcut")
-		{
-			const std::string chord = ChordLabel(e.Default);
-			facts.push_back({ "Default chord", chord.empty() ? "none" : Code(chord) });
-			if (!e.Flags.empty())
-				facts.push_back({ "Where", Cell(e.Flags.front()) });
-		}
-		else if (!e.Default.empty() && e.Kind != "enumerator")
-			facts.push_back({ "Default", Code(DefaultLabel(e.Default)) });
-		if (!e.Range.empty())
-			facts.push_back({ "Range", RangeLabel(e.Range) });
-		if (e.Kind == "member" && HasFlag(e, "Script"))
-		{
-			const std::string owner = e.Name.substr(0, e.Name.rfind('.'));
-			facts.push_back({ "In scripts", Code(StripComponent(owner) + "." + ShortName(e.Name)) });
-		}
-		if (e.Kind == "cvar")
-			for (const std::string& f : e.Flags)
-				if (f.rfind("Scope_", 0) == 0)
-					facts.push_back({ "Scope", f.substr(6) });
-		if (!facts.empty() || !live.empty())
-		{
-			md += "| | |\n|---|---|\n";
-			for (const auto& [k, v] : facts)
-				md += "| " + k + " | " + v + " |\n";
-			if (!live.empty())
-				md += std::string(live);
-			md += "\n";
-		}
-
-		// A type's properties, an enum's values, a class's members.
-		if (e.Kind == "type" || e.Kind == "enum" || e.Kind == "class" || e.Kind == "scripttype")
-		{
-			const std::vector<const Entry*> children = db.Children(e.Name);
-			std::vector<const Entry*> props, state, functions, values, signals;
-			for (const Entry* c : children)
-			{
-				// A script class's plain fields are its own state: listed
-				// only when documented, after the @export properties.
-				if (c->Kind == "member" || (c->Kind == "field" && HasFlag(*c, "Export")))
-					props.push_back(c);
-				else if (c->Kind == "field" && !c->Brief.empty())
-					state.push_back(c);
-				else if (c->Kind == "script" || c->Kind == "method")
-					functions.push_back(c);
-				else if (c->Kind == "enumerator")
-					values.push_back(c);
-				else if (c->Kind == "signal")
-					signals.push_back(c);
-			}
-			if (!props.empty())
-			{
-				md += "## Properties\n\n| Name | Type | Default | Description |\n|---|---|---|---|\n";
-				for (const Entry* c : props)
-					md += "| [[" + c->Id + "|" + DisplayName(*c) + "]] | " + Code(TypeLabel(c->Type)) + " | " + Code(Cell(DefaultLabel(c->Default))) + " | "
-						+ Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-			if (!state.empty())
-			{
-				md += "## Fields\n\n| Name | Type | Description |\n|---|---|---|\n";
-				for (const Entry* c : state)
-					md += "| [[" + c->Id + "|" + DisplayName(*c) + "]] | " + Code(TypeLabel(c->Type)) + " | " + Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-			if (!functions.empty())
-			{
-				md += "## Functions\n\n| Name | Description |\n|---|---|\n";
-				for (const Entry* c : functions)
-					md += "| [[" + c->Id + "|" + ShortName(c->Name) + "]] | " + Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-			if (!signals.empty())
-			{
-				md += "## Signals\n\n| Name | Description |\n|---|---|\n";
-				for (const Entry* c : signals)
-					md += "| [[" + c->Id + "|" + DisplayName(*c) + "]] | " + Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-			if (!values.empty())
-			{
-				md += "## Values\n\n| Name | Value | Description |\n|---|---|---|\n";
-				for (const Entry* c : values)
-					md += "| " + DisplayName(*c) + " | " + Code(c->Default) + " | " + Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-		}
-		// A member whose type is a documented enum shows its values.
-		if (e.Kind == "member" && !e.Type.empty())
-		{
-			const std::string enumName = TypeLabel(e.Type);
-			if (const Entry* en = db.Find("enum:" + enumName))
-			{
-				md += "## Values\n\n| Name | Description |\n|---|---|\n";
-				for (const Entry* c : db.Children(en->Name))
-					md += "| " + DisplayName(*c) + " | " + Cell(c->Brief) + " |\n";
-				md += "\n";
-			}
-		}
-		if (!e.SeeAlso.empty())
-		{
-			md += "## See also\n\n";
-			for (const std::string& see : e.SeeAlso)
-				md += "- [[" + see + "]]\n";
-			md += "\n";
-		}
-		return md;
-	}
-
-	std::span<const IndexPage> IndexPages()
-	{
-		static constexpr IndexPage kPages[] = {
-			{ "index:components", "Components" },
-			{ "index:script", "Script API" },
-			{ "index:classes", "Script classes" },
-			{ "index:types", "Types and enumerations" },
-			{ "index:cvars", "Console variables" },
-			{ "index:commands", "Console commands" },
-			{ "index:shortcuts", "Editor shortcuts" },
-		};
-		return kPages;
-	}
-
-	std::string IndexMarkdown(std::string_view id, const Database& db)
-	{
-		const IndexPage* page = nullptr;
-		for (const IndexPage& p : IndexPages())
-			if (p.Id == id)
-				page = &p;
-		if (!page)
-			return {};
-		std::vector<const Entry*> rows;
-		auto pick = [&](auto&& keep) {
-			for (const Entry& e : db.All())
-				if (keep(e))
-					rows.push_back(&e);
-			std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return DisplayName(*a) < DisplayName(*b); });
-		};
-		std::string md = "# " + std::string(page->Title) + "\n\n";
-		auto table = [&](const std::string& heading) {
-			if (!heading.empty())
-				md += "## " + heading + "\n\n";
-			md += "| Name | Description |\n|---|---|\n";
-			for (const Entry* e : rows)
-				md += "| [[" + e->Id + "|" + DisplayName(*e) + "]] | " + Cell(e->Brief) + " |\n";
-			md += "\n";
-		};
-		if (id == "index:components")
-		{
-			md += "Every component an entity can have. Add one in the Inspector with Add Component.\n\n";
-			pick([](const Entry& e) { return e.Kind == "type" && HasFlag(e, "Component"); });
-			table({});
-		}
-		else if (id == "index:types")
-		{
-			pick([](const Entry& e) { return e.Kind == "type" && !HasFlag(e, "Component"); });
-			table("Types");
-			rows.clear();
-			pick([](const Entry& e) { return e.Kind == "enum"; });
-			table("Enumerations");
-		}
-		else if (id == "index:script")
-		{
-			md += "What a script can call: the value types, the World and Entity functions, and the components' script members.\n\n";
-			pick([](const Entry& e) { return e.Kind == "scripttype"; });
-			if (!rows.empty())
-				table("Types");
-			rows.clear();
-			pick([](const Entry& e) { return e.Kind == "script" && e.Name.find('.') == std::string::npos; });
-			if (!rows.empty())
-				table("Functions");
-			rows.clear();
-			pick([](const Entry& e) { return e.Kind == "type" && HasFlag(e, "Component"); });
-			table("Components");
-		}
-		else if (id == "index:classes")
-		{
-			md += "The script classes of the project's content.\n\n";
-			pick([](const Entry& e) { return e.Kind == "class"; });
-			table({});
-		}
-		else if (id == "index:cvars")
-		{
-			md += "Console variables tune the engine. Set one with `cvar.set <name> <value>` in the Console, "
-				  "`--cvar name=value` on the command line, or the Cvars panel.\n\n";
-			pick([](const Entry& e) { return e.Kind == "cvar"; });
-			std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return a->Name < b->Name; });
-			std::string group = "\x01";
-			for (const Entry* e : rows)
-			{
-				const std::string prefix = e->Name.substr(0, e->Name.find('.'));
-				if (prefix != group)
-				{
-					group = prefix;
-					md += "\n## " + prefix + "\n\n| Name | Default | Description |\n|---|---|---|\n";
-				}
-				md += "| [[" + e->Id + "|" + e->Name + "]] | " + Code(Cell(DefaultLabel(e->Default))) + " | " + Cell(e->Brief) + " |\n";
-			}
-			md += "\n";
-		}
-		else if (id == "index:commands")
-		{
-			md += "Type a command in the Console; `help <name>` shows its page there.\n\n";
-			pick([](const Entry& e) { return e.Kind == "cmd"; });
-			md += "| Command | Description |\n|---|---|\n";
-			for (const Entry* e : rows)
-				md += "| [[" + e->Id + "|" + Cell(e->Signature.empty() ? e->Name : e->Signature) + "]] | " + Cell(e->Brief) + " |\n";
-			md += "\n";
-		}
-		else if (id == "index:shortcuts")
-		{
-			md += "Rebind any of them in the Shortcuts settings.\n\n";
-			pick([](const Entry& e) { return e.Kind == "shortcut"; });
-			std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) {
-				const std::string ga = a->Flags.empty() ? "" : a->Flags.front(), gb = b->Flags.empty() ? "" : b->Flags.front();
-				return ga < gb;
-			});
-			md += "| Where | Shortcut | Chord | Description |\n|---|---|---|---|\n";
-			for (const Entry* e : rows)
-			{
-				const std::string chord = ChordLabel(e->Default);
-				md += "| " + Cell(e->Flags.empty() ? "" : e->Flags.front()) + " | [[" + e->Id + "|" + e->Name + "]] | " + (chord.empty() ? "-" : Code(chord))
-					+ " | " + Cell(e->Brief) + " |\n";
-			}
-			md += "\n";
-		}
-		return md;
-	}
-
-	std::string SitePath(std::string_view id)
-	{
-		if (id.empty() || id == "home")
-			return "index.html";
-		const size_t colon = id.find(':');
-		if (colon == std::string_view::npos)
-			return "index.html";
-		std::string kind(id.substr(0, colon));
-		const std::string_view name = id.substr(colon + 1);
-		const bool manual = kind == "page";
-		if (manual)
-			kind = "manual";
-		// A file name keeps letters, digits, '.', '-', '_' and (a page's
-		// folders) '/'; any other byte is "~XX", its hex, so two ids never
-		// share a file. A page's folder named "", "." or ".." is escaped
-		// too: no page is written outside its kind's folder.
-		static constexpr char kHex[] = "0123456789ABCDEF";
-		auto escape = [](std::string& out, unsigned char c) {
-			out += '~';
-			out += kHex[c >> 4];
-			out += kHex[c & 15];
-		};
-		std::string out;
-		size_t segment = 0;
-		for (size_t i = 0; i <= name.size(); i++)
-		{
-			if (i < name.size() && !(manual && name[i] == '/'))
-				continue;
-			const std::string_view part = name.substr(segment, i - segment);
-			if (part.empty() || part == "." || part == "..")
-			{
-				if (part.empty())
-					out += "~";
-				for (unsigned char c : part)
-					escape(out, c);
-			}
-			else
-				for (unsigned char c : part)
-				{
-					if (std::isalnum(c) || c == '.' || c == '-' || c == '_')
-						out += (char)c;
-					else
-						escape(out, c);
-				}
-			if (i < name.size())
-				out += '/';
-			segment = i + 1;
-		}
-		return kind + "/" + out + ".html";
-	}
-
-	std::string HomeMarkdown(const Database& db, const std::vector<Section>& sections, std::string_view title, std::string_view intro)
-	{
-		std::string md = "# " + std::string(title) + "\n\n" + std::string(intro) + "\n\n";
-		for (const Section& section : sections)
-		{
-			const std::vector<const Entry*> pages = SectionPages(db, section.Id);
-			if (pages.empty())
-				continue;
-			md += "## " + section.Title + "\n\n";
-			for (const Entry* page : pages)
-				md += "- [[" + page->Id + "]]" + (page->Brief.empty() ? "" : " - " + page->Brief) + "\n";
-			md += "\n";
-		}
-		md += "## Reference\n\n";
-		for (const IndexPage& page : IndexPages())
-			md += "- [[" + std::string(page.Id) + "]]\n";
-		return md;
-	}
-
-	std::vector<const Entry*> SectionPages(const Database& db, std::string_view sectionId)
-	{
-		std::vector<const Entry*> out;
-		for (const Entry& e : db.All())
-			if (e.Kind == "page" && e.Section == sectionId)
-				out.push_back(&e);
-		std::stable_sort(out.begin(), out.end(), [](const Entry* a, const Entry* b) {
-			return a->Order != b->Order ? a->Order < b->Order : a->Name < b->Name;
-		});
 		return out;
 	}
 

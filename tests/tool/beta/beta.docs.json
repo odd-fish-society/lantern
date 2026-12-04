@@ -1,0 +1,6 @@
+{
+ "entries": [
+  { "id": "type:Beta", "kind": "type", "name": "Beta", "brief": "The beta type.", "body": "Its own [[member:Beta.size]]." },
+  { "id": "member:Beta.size", "kind": "member", "name": "Beta.size", "type": "int", "brief": "How big it is." }
+ ]
+}

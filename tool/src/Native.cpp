@@ -9,6 +9,7 @@
 #include "lua.h"
 #include "lualib.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -244,9 +245,23 @@ namespace lantern::tool {
 			std::string error;
 			if (!doc::ReadDatabaseJson(json, db, error))
 				luaL_error(L, "%s", error.c_str());
-			lua_createtable(L, 0, 4);
+			lua_createtable(L, 0, 9);
+			SetString(L, "project", db.Project);
+			SetString(L, "version", db.Version);
+			SetString(L, "commit", db.Commit);
 			SetString(L, "plugin", db.Plugin);
 			SetString(L, "build", db.Build);
+			if (!db.Vocab.Empty())
+				SetString(L, "vocabulary", doc::WriteVocabularyJson(db.Vocab));
+			lua_createtable(L, (int)db.Reached.size(), 0);
+			for (size_t i = 0; i < db.Reached.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetString(L, "project", db.Reached[i].Project);
+				SetString(L, "version", db.Reached[i].Version);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "reached");
 			PushSections(L, db.Sections);
 			lua_setfield(L, -2, "sections");
 			PushEntries(L, db.Entries);
@@ -258,8 +273,30 @@ namespace lantern::tool {
 		{
 			luaL_checktype(L, 1, LUA_TTABLE);
 			doc::DatabaseFile db;
+			db.Project = FieldString(L, 1, "project");
+			db.Version = FieldString(L, 1, "version");
+			db.Commit = FieldString(L, 1, "commit");
 			db.Plugin = FieldString(L, 1, "plugin");
 			db.Build = FieldString(L, 1, "build");
+			if (const std::string vocab = FieldString(L, 1, "vocabulary"); !vocab.empty())
+			{
+				std::string error;
+				if (!doc::ReadVocabularyJson(vocab, db.Vocab, error))
+					luaL_error(L, "the vocabulary: %s", error.c_str());
+			}
+			lua_getfield(L, 1, "reached");
+			if (lua_istable(L, -1))
+			{
+				const int t = lua_gettop(L);
+				const int n = lua_objlen(L, t);
+				for (int i = 1; i <= n; i++)
+				{
+					lua_rawgeti(L, t, i);
+					db.Reached.push_back({ FieldString(L, lua_gettop(L), "project"), FieldString(L, lua_gettop(L), "version") });
+					lua_pop(L, 1);
+				}
+			}
+			lua_pop(L, 1);
 			lua_getfield(L, 1, "sections");
 			db.Sections = ToSections(L, lua_gettop(L));
 			lua_pop(L, 1);
@@ -413,17 +450,10 @@ namespace lantern::tool {
 			return 1;
 		}
 
-		int IndexPages(lua_State* L)
+		int GeneralVocabulary(lua_State* L)
 		{
-			const auto pages = doc::IndexPages();
-			lua_createtable(L, (int)pages.size(), 0);
-			for (size_t i = 0; i < pages.size(); i++)
-			{
-				lua_createtable(L, 0, 2);
-				SetString(L, "id", pages[i].Id);
-				SetString(L, "title", pages[i].Title);
-				lua_rawseti(L, -2, (int)i + 1);
-			}
+			const std::string json = doc::WriteVocabularyJson(doc::Vocabulary::General());
+			lua_pushlstring(L, json.data(), json.size());
 			return 1;
 		}
 
@@ -591,7 +621,7 @@ namespace lantern::tool {
 		int DbDisplayName(lua_State* L)
 		{
 			const doc::Database& db = CheckDb(L, 1);
-			const std::string out = doc::DisplayName(CheckEntry(L, db, 2));
+			const std::string out = doc::DisplayName(CheckEntry(L, db, 2), db);
 			lua_pushlstring(L, out.data(), out.size());
 			return 1;
 		}
@@ -599,8 +629,165 @@ namespace lantern::tool {
 		int DbKindLabel(lua_State* L)
 		{
 			const doc::Database& db = CheckDb(L, 1);
-			const std::string out = doc::KindLabel(CheckEntry(L, db, 2));
+			const std::string out = doc::KindLabel(CheckEntry(L, db, 2), db);
 			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		// addFile(json): a database file, merged (its vocabulary, its
+		// project's entries); its project, version, commit, plugin, build
+		// and sections.
+		int DbAddFile(lua_State* L)
+		{
+			doc::Database& db = CheckDb(L, 1);
+			doc::DatabaseFile file;
+			std::string error;
+			if (!doc::ReadDatabaseJson(CheckString(L, 2), file, error))
+				luaL_error(L, "%s", error.c_str());
+			lua_createtable(L, 0, 6);
+			SetString(L, "project", file.Project);
+			SetString(L, "version", file.Version);
+			SetString(L, "commit", file.Commit);
+			SetString(L, "plugin", file.Plugin);
+			SetString(L, "build", file.Build);
+			PushSections(L, file.Sections);
+			lua_setfield(L, -2, "sections");
+			lua_createtable(L, (int)file.Reached.size(), 0);
+			for (size_t i = 0; i < file.Reached.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetString(L, "project", file.Reached[i].Project);
+				SetString(L, "version", file.Reached[i].Version);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "reached");
+			db.AddFile(std::move(file));
+			return 1;
+		}
+
+		int DbIndexPages(lua_State* L)
+		{
+			const auto pages = CheckDb(L, 1).IndexPages();
+			lua_createtable(L, (int)pages.size(), 0);
+			for (size_t i = 0; i < pages.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetString(L, "id", pages[i].first);
+				SetString(L, "title", pages[i].second->Title);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			return 1;
+		}
+
+		int DbSitePath(lua_State* L)
+		{
+			const std::string out = doc::SitePath(CheckString(L, 2), CheckDb(L, 1));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		int DbResolve(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const std::string project = lua_isstring(L, 3) ? CheckString(L, 3) : db.DefaultProject();
+			if (const doc::Entry* e = db.Resolve(CheckString(L, 2), project))
+				PushEntry(L, *e);
+			else
+				lua_pushnil(L);
+			return 1;
+		}
+
+		int DbIsIndex(lua_State* L)
+		{
+			lua_pushboolean(L, CheckDb(L, 1).FindIndex(CheckString(L, 2)) != nullptr);
+			return 1;
+		}
+
+		// The default project's kinds' search boosts, in its vocabulary's
+		// order (the site's search ranks as the database's does).
+		int DbSearchBoosts(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			lua_newtable(L);
+			int n = 0;
+			for (const doc::Kind& k : db.VocabularyOf(db.DefaultProject()).Kinds)
+				if (k.Search != 0)
+				{
+					lua_createtable(L, 0, 2);
+					SetString(L, "kind", k.Id);
+					SetInt(L, "boost", k.Search);
+					lua_rawseti(L, -2, ++n);
+				}
+			return 1;
+		}
+
+		// needsBrief(id): whether the entry's kind wants a brief (coverage).
+		int DbNeedsBrief(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			const doc::Entry& e = CheckEntry(L, db, 2);
+			const doc::Kind* kind = db.VocabularyOf(e).FindKind(e.Kind);
+			bool needs = false;
+			if (kind)
+			{
+				if (kind->Brief == "always")
+					needs = true;
+				else if (kind->Brief == "flags")
+					for (const std::string& flag : kind->BriefFlags)
+						needs = needs || std::find(e.Flags.begin(), e.Flags.end(), flag) != e.Flags.end();
+			}
+			lua_pushboolean(L, needs);
+			return 1;
+		}
+
+		int DbHasProject(lua_State* L)
+		{
+			lua_pushboolean(L, CheckDb(L, 1).HasProject(CheckString(L, 2)));
+			return 1;
+		}
+
+		int DbProjectHome(lua_State* L)
+		{
+			const std::string md = doc::ProjectHomeMarkdown(CheckDb(L, 1), CheckString(L, 2));
+			lua_pushlstring(L, md.data(), md.size());
+			return 1;
+		}
+
+		// links(): every doc link of every entry, with the linking entry and
+		// its project ({ from, project, target }), for a combination's check.
+		int DbLinks(lua_State* L)
+		{
+			const doc::Database& db = CheckDb(L, 1);
+			lua_newtable(L);
+			int n = 0;
+			for (const doc::Entry& e : db.All())
+			{
+				std::vector<std::string> links = doc::LinkIds(e.Brief + "\n" + e.Body);
+				links.insert(links.end(), e.SeeAlso.begin(), e.SeeAlso.end());
+				for (const std::string& link : links)
+				{
+					lua_createtable(L, 0, 4);
+					SetString(L, "from", e.Id);
+					SetString(L, "source", e.Source);
+					SetString(L, "project", e.Project);
+					SetString(L, "target", link);
+					lua_rawseti(L, -2, ++n);
+				}
+			}
+			return 1;
+		}
+
+		int DbProjects(lua_State* L)
+		{
+			const auto& projects = CheckDb(L, 1).Projects();
+			lua_createtable(L, (int)projects.size(), 0);
+			for (size_t i = 0; i < projects.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetString(L, "project", projects[i].Project);
+				SetString(L, "version", projects[i].Version);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
 			return 1;
 		}
 
@@ -743,7 +930,10 @@ namespace lantern::tool {
 		Methods(L, kDatabase,
 			{ { "add", DbAdd }, { "find", DbFind }, { "all", DbAll }, { "ids", DbIds }, { "count", DbCount }, { "duplicates", DbDuplicates },
 				{ "children", DbChildren }, { "backlinks", DbBacklinks }, { "search", DbSearch }, { "page", DbPage }, { "index", DbIndex },
-				{ "home", DbHome }, { "sectionPages", DbSectionPages }, { "displayName", DbDisplayName }, { "kindLabel", DbKindLabel } });
+				{ "home", DbHome }, { "sectionPages", DbSectionPages }, { "displayName", DbDisplayName }, { "kindLabel", DbKindLabel },
+				{ "addFile", DbAddFile }, { "indexPages", DbIndexPages }, { "sitePath", DbSitePath }, { "resolve", DbResolve },
+				{ "isIndex", DbIsIndex }, { "searchBoosts", DbSearchBoosts }, { "needsBrief", DbNeedsBrief }, { "projects", DbProjects },
+				{ "hasProject", DbHasProject }, { "projectHome", DbProjectHome }, { "links", DbLinks } });
 		Methods(L, kRenderer,
 			{ { "begin", RBegin }, { "page", RPage }, { "sidebar", RSidebar }, { "errors", RErrors }, { "href", RHref }, { "label", RLabel },
 				{ "resolves", RResolves }, { "setAnchors", RSetAnchors } });
@@ -753,7 +943,7 @@ namespace lantern::tool {
 			{ "writeDatabase", WriteDatabase }, { "readSections", ReadSections }, { "firstSentence", FirstSentence },
 			{ "parseComment", ParseComment }, { "userDocLines", UserDocLines }, { "linkIds", LinkIds }, { "analyze", Analyze },
 			{ "sitePath", SitePath }, { "rootFor", RootFor }, { "escapeHtml", EscapeHtml }, { "jsonString", JsonString },
-			{ "indexPages", IndexPages }, { "siteFile", SiteFileFn }, { "serve", ServeFn }, { "database", NewDatabase },
+			{ "siteFile", SiteFileFn }, { "generalVocabulary", GeneralVocabulary }, { "serve", ServeFn }, { "database", NewDatabase },
 			{ "renderer", NewRenderer }, { "runFile", RunFile },
 		};
 		lua_createtable(L, 0, (int)std::size(kFunctions) + 1);

@@ -4,6 +4,7 @@
 
 #include "hamr/test.h"
 #include "lantern/DocModel.h"
+#include "Fixtures.h"
 
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 namespace lantern_doc_model_tests {
 
 	using namespace lantern;
+	using lantern_test_fixtures::TinyEngine;
 
 	TEST_CASE("docs: only the /// lines of a comment block are user doc; // notes never leak")
 	{
@@ -176,7 +178,7 @@ namespace lantern_doc_model_tests {
 			doc::Entry save = Make("shortcut:File.Save", "shortcut", "File.Save", "Saves the scene.");
 			save.Default = "Chord(TE_KEY_S, ModCtrl)";
 			save.Flags = { "Editor" };
-			doc::Database db;
+			doc::Database db = TinyEngine();
 			db.Add({ light, intensity, kind, nested, ev, stats, save,
 				Make("enum:LightKind", "enum", "LightKind", "A light's shape."),
 				Make("enumerator:LightKind.Point", "enumerator", "LightKind.Point", "Every way."),
@@ -219,17 +221,25 @@ namespace lantern_doc_model_tests {
 	TEST_CASE("docs: names, kinds, types and chords read as a user reads them")
 	{
 		const doc::Database db = Sample();
-		CHECK(doc::DisplayName(*db.Find("type:LightComponent")) == "Light");
-		CHECK(doc::DisplayName(*db.Find("member:LightComponent.Intensity")) == "Intensity");
-		CHECK(doc::KindLabel(*db.Find("type:LightComponent")) == "Component");
-		CHECK(doc::KindLabel(*db.Find("cvar:r.exposure.ev100")) == "Console variable");
-		CHECK(doc::TypeLabel("glm::dvec3") == "vec3");
-		CHECK(doc::TypeLabel("std::vector<float>") == "list of number");
-		CHECK(doc::TypeLabel("AssetRef<Mesh>") == "Mesh asset");
-		CHECK(doc::TypeLabel("game::CameraComponent") == "Camera");
-		CHECK(doc::ChordLabel("Chord(TE_KEY_S, ModCtrl | ModShift)") == "Ctrl+Shift+S");
-		CHECK(doc::ChordLabel("Chord(TE_KEY_PAGE_UP)") == "Page Up");
-		CHECK(doc::ChordLabel("NoChord") == "");
+		const doc::Vocabulary& v = db.VocabularyOf("tinyengine");
+		CHECK(doc::DisplayName(*db.Find("type:LightComponent"), db) == "Light");
+		CHECK(doc::DisplayName(*db.Find("member:LightComponent.Intensity"), db) == "Intensity");
+		CHECK(doc::KindLabel(*db.Find("type:LightComponent"), db) == "Component");
+		CHECK(doc::KindLabel(*db.Find("cvar:r.exposure.ev100"), db) == "Console variable");
+		CHECK(doc::TypeLabel("glm::dvec3", v) == "vec3");
+		CHECK(doc::TypeLabel("std::vector<float>", v) == "list of number");
+		CHECK(doc::TypeLabel("AssetRef<Mesh>", v) == "Mesh asset");
+		CHECK(doc::TypeLabel("game::CameraComponent", v) == "Camera");
+		CHECK(doc::ChordLabel("Chord(TE_KEY_S, ModCtrl | ModShift)", v) == "Ctrl+Shift+S");
+		CHECK(doc::ChordLabel("Chord(TE_KEY_PAGE_UP)", v) == "Page Up");
+		CHECK(doc::ChordLabel("NoChord", v) == "");
+		CHECK(doc::DefaultLabel("glm::dvec3(0.0f, 1.5f, 0.0f)", v) == "vec3(0.0, 1.5, 0.0)");
+		CHECK(doc::DefaultLabel("{ 0.0f, 1.0f }", v) == "(0.0, 1.0)");
+		CHECK(doc::DefaultLabel("\"text\"", v) == "text");
+		// Lantern's general vocabulary names a C++ type as written.
+		const doc::Vocabulary general = doc::Vocabulary::General();
+		CHECK(doc::TypeLabel("std::vector<loom::Job>", general) == "std::vector<loom::Job>");
+		CHECK(doc::ChordLabel("Ctrl+S", general) == "Ctrl+S");
 	}
 
 	TEST_CASE("docs: site paths by kind")
@@ -280,7 +290,8 @@ namespace lantern_doc_model_tests {
 		CHECK_FALSE(doc::ReadEntriesJson(R"({"schema": 99, "entries": []})", entries, error));
 		CHECK(error.find("99") != std::string::npos);
 		doc::DatabaseFile db;
-		CHECK_FALSE(doc::ReadDatabaseJson(R"({"schema": 2, "entries": []})", db, error));
+		CHECK_FALSE(doc::ReadDatabaseJson(R"({"schema": 3, "entries": []})", db, error));
+		CHECK(doc::ReadDatabaseJson(R"({"schema": 2, "entries": []})", db, error));
 		CHECK_FALSE(doc::ReadDatabaseJson(R"({"schema": "1", "entries": []})", db, error));
 		CHECK(doc::ReadDatabaseJson(R"({"schema": 1, "entries": []})", db, error));
 		CHECK(doc::ReadEntriesJson(R"({"entries": []})", entries, error));
@@ -364,7 +375,11 @@ namespace lantern_doc_model_tests {
 	TEST_CASE("docs: the index pages list their entries; the home page lists sections and indexes")
 	{
 		const doc::Database db = Sample();
-		REQUIRE(doc::IndexPages().size() == 7);
+		// An index page with nothing to list is left out (there are no
+		// script classes here).
+		REQUIRE(db.IndexPages().size() == 6);
+		CHECK(db.FindIndex("index:classes") == nullptr);
+		CHECK(doc::IndexMarkdown("index:classes", db).empty());
 		CHECK(doc::IndexMarkdown("index:nope", db).empty());
 		const std::string components = doc::IndexMarkdown("index:components", db);
 		CHECK(components.find("| [[type:LightComponent|Light]] | A light. |") != std::string::npos);
@@ -378,19 +393,19 @@ namespace lantern_doc_model_tests {
 		CHECK(types.find("## Enumerations") != std::string::npos);
 		CHECK(types.find("[[enum:LightKind|LightKind]]") != std::string::npos);
 
-		doc::Database withPage;
-		doc::Entry page = Make("page:start/intro", "page", "Introduction", "Where to begin.");
+		doc::Database withPage = Sample();
+		doc::Entry page = Make("page:start/guide", "page", "Guide", "Where to begin.");
 		page.Section = "start";
 		withPage.Add({ page });
 		const std::string home = doc::HomeMarkdown(withPage, { { "start", "Getting started", 0 }, { "empty", "Empty", 1 } }, "Lantern", "The intro.");
-		CHECK(home.rfind("# Lantern\n\nThe intro.\n\n## Getting started\n\n- [[page:start/intro]] - Where to begin.\n\n## Reference\n\n", 0) == 0);
+		CHECK(home.rfind("# Lantern\n\nThe intro.\n\n## Getting started\n\n- [[page:start/guide]] - Where to begin.\n\n## Reference\n\n", 0) == 0);
 		CHECK(home.find("## Empty") == std::string::npos);
 		CHECK(home.find("- [[index:shortcuts]]\n") != std::string::npos);
 	}
 
 	TEST_CASE("docs: a section's pages come in their order, then by name")
 	{
-		doc::Database db;
+		doc::Database db = TinyEngine();
 		doc::Entry a = Make("page:a", "page", "Beta");
 		a.Section = "s";
 		a.Order = 1;

@@ -48,6 +48,17 @@ export type Coverage = {
 
 export type Producer = { name: string, run: () -> { Entry } }
 
+// The vocabulary's parts, as the database's JSON form has them (the
+// kinds' and index pages' fields: see lantern/DocModel.h).
+export type Vocabulary = {
+	kinds: { { [string]: any } }, // allow-any: a kind's fields are the JSON form's
+	tags: { { [string]: any } }, // allow-any: likewise
+	indexes: { { [string]: any } }, // allow-any: likewise
+	types: { [string]: any }?, // allow-any: likewise
+	constructors: { { prefix: string, name: string } },
+	chords: { [string]: any }?, // allow-any: likewise
+}
+
 export type Project = {
 	name: string,
 	options: Options,
@@ -60,6 +71,7 @@ export type Project = {
 	rules: { { name: string, run: Rule } },
 	coverageSpec: Coverage?,
 	files: { [string]: string },
+	vocab: Vocabulary,
 
 	sections: (self: Project, sections: { Section } | string) -> (),
 	pages: (self: Project, pattern: string, options: { plugin: string? }?) -> (),
@@ -69,6 +81,14 @@ export type Project = {
 	rule: (self: Project, name: string, run: Rule) -> (),
 	coverage: (self: Project, spec: Coverage) -> (),
 	siteFiles: (self: Project, files: { [string]: string }) -> (),
+	kind: (self: Project, id: string, spec: { [string]: any }) -> (), // allow-any: a kind's fields
+	kinds: (self: Project, list: { { [string]: any } }) -> (), // allow-any: likewise
+	index: (self: Project, spec: { [string]: any }) -> (), // allow-any: an index page's fields
+	indexes: (self: Project, list: { { [string]: any } }) -> (), // allow-any: likewise
+	tags: (self: Project, list: { { [string]: any } }) -> (), // allow-any: a tag's fields
+	types: (self: Project, spec: { [string]: any }) -> (), // allow-any: the type names' fields
+	constructors: (self: Project, list: { { prefix: string, name: string } }) -> (),
+	chords: (self: Project, spec: { [string]: any }) -> (), // allow-any: the chords' fields
 }
 
 const state: { current: Project?, vars: { [string]: string } } = { current = nil, vars = {} }
@@ -118,7 +138,91 @@ function ProjectMethods.siteFiles(self: Project, files: { [string]: string }) {
 	}
 }
 
+// A kind (by its id) or an index page (by its id) replaced field by field.
+function ProjectMethods.kind(self: Project, id: string, spec: { [string]: any }) { // allow-any: a kind's fields
+	for (_, k in ipairs(self.vocab.kinds)) {
+		if (k.id == id) {
+			for (key, value in pairs(spec)) {
+				k[key] = value
+			}
+			return
+		}
+	}
+	const k = table.clone(spec)
+	k.id = id
+	table.insert(self.vocab.kinds, k)
+}
+
+function ProjectMethods.kinds(self: Project, list: { { [string]: any } }) { // allow-any: a kind's fields
+	self.vocab.kinds = list
+}
+
+function ProjectMethods.index(self: Project, spec: { [string]: any }) { // allow-any: an index page's fields
+	for (i, page in ipairs(self.vocab.indexes)) {
+		if (page.id == spec.id) {
+			self.vocab.indexes[i] = spec
+			return
+		}
+	}
+	table.insert(self.vocab.indexes, spec)
+}
+
+function ProjectMethods.indexes(self: Project, list: { { [string]: any } }) { // allow-any: an index page's fields
+	self.vocab.indexes = list
+}
+
+function ProjectMethods.tags(self: Project, list: { { [string]: any } }) { // allow-any: a tag's fields
+	self.vocab.tags = list
+}
+
+function ProjectMethods.types(self: Project, spec: { [string]: any }) { // allow-any: the type names' fields
+	self.vocab.types = spec
+}
+
+function ProjectMethods.constructors(self: Project, list: { { prefix: string, name: string } }) {
+	self.vocab.constructors = list
+}
+
+function ProjectMethods.chords(self: Project, spec: { [string]: any }) { // allow-any: the chords' fields
+	self.vocab.chords = spec
+}
+
 const M = {}
+
+// Lantern's general vocabulary, as a project starts from it.
+function M.generalVocabulary(): Vocabulary {
+	const v = json.decode(native.generalVocabulary()) :: any // allow-any: the JSON form's
+	return {
+		kinds = v.kinds || {},
+		tags = v.tags || {},
+		indexes = v.indexes || {},
+		types = v.types,
+		constructors = v.constructors || {},
+		chords = v.chords,
+	}
+}
+
+// The project's vocabulary as the database's JSON form.
+function M.vocabularyJson(project: Project): string {
+	const v = project.vocab
+	const out: { [string]: any } = { kinds = v.kinds } // allow-any: the JSON form's
+	if (#v.tags > 0) {
+		out.tags = v.tags
+	}
+	if (#v.indexes > 0) {
+		out.indexes = v.indexes
+	}
+	if (v.types != nil) {
+		out.types = v.types
+	}
+	if (#v.constructors > 0) {
+		out.constructors = v.constructors
+	}
+	if (v.chords != nil) {
+		out.chords = v.chords
+	}
+	return json.encode(out)
+}
 
 // Declares the project; a docs.cluau declares one.
 function M.project(name: string, options: Options?): Project {
@@ -137,6 +241,7 @@ function M.project(name: string, options: Options?): Project {
 		rules = {},
 		coverageSpec = nil,
 		files = {},
+		vocab = M.generalVocabulary(),
 	}
 	setmetatable(p, { __index = ProjectMethods })
 	const project = (p :: any) :: Project // allow-any: the methods arrive through the metatable

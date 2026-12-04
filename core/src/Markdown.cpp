@@ -465,7 +465,7 @@ namespace lantern::md {
 								std::string kind;
 								for (size_t c = 2; c + 1 < first.size(); c++)
 									kind += (char)std::tolower((unsigned char)first[c]);
-								const auto& kinds = CalloutKinds();
+								const auto kinds = CalloutKinds();
 								if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end())
 								{
 									quote.Info = kind;
@@ -1104,9 +1104,9 @@ namespace lantern::md {
 		return doc;
 	}
 
-	const std::vector<std::string_view>& CalloutKinds()
+	std::span<const std::string_view> CalloutKinds()
 	{
-		static const std::vector<std::string_view> kKinds = { "note", "tip", "important", "warning", "caution" };
+		static constexpr std::string_view kKinds[] = { "note", "tip", "important", "warning", "caution" };
 		return kKinds;
 	}
 

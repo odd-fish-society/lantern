@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,7 +96,7 @@ namespace lantern::md {
 	// The callout kinds a `> [!KIND]` quote may name, lower case: note, tip,
 	// important, warning, caution (GitHub's set). Any other kind leaves the
 	// quote a plain one and is a diagnostic.
-	const std::vector<std::string_view>& CalloutKinds();
+	std::span<const std::string_view> CalloutKinds();
 
 	// The inlines as plain text (a heading's anchor text, a search snippet).
 	std::string PlainText(const std::vector<Inline>& inlines);

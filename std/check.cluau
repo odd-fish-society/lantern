@@ -92,7 +92,10 @@ function M.readBaseline(file: string): { string } {
 function M.run(project: Project, options: CheckOptions): ({ string }, string, number) {
 	const findings: { string } = {}
 	const entries = M.gather(project, findings)
-	const db = native.database(entries)
+	// The project's vocabulary first: its kinds decide what needs a brief.
+	const db = native.database()
+	db:addFile(native.writeDatabase({ project = project.name, vocabulary = projectLib.vocabularyJson(project), plugin = "", build = "", sections = {}, entries = {} }))
+	db:add(entries)
 	for (_, id in ipairs(db:duplicates())) {
 		table.insert(findings, `{id}: defined twice`)
 	}
@@ -107,12 +110,18 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 		}
 		for (_, link in ipairs(analysis.links)) {
 			const id = (string.match(link.target, "^([^#]*)") :: string)
-			if (db:find(id) == nil && !build.builtInPage(id)) {
+			// A link into another project is checked where the projects are
+			// combined (lantern combine).
+			const target = string.match(id, "^([^:/]*)/")
+			const deferred = target != nil && target != project.name && !db:hasProject(target :: string)
+			if (!deferred && !build.resolves(db, id, project.name)) {
 				table.insert(findings, `{where}: {e.id}: the link [[{link.target}]] names no doc entry`)
 			}
 		}
 		for (_, see in ipairs(e.seeAlso || {})) {
-			if (db:find(see) == nil && !build.builtInPage(see)) {
+			const seeTarget = string.match(see, "^([^:/]*)/")
+			const seeDeferred = seeTarget != nil && seeTarget != project.name && !db:hasProject(seeTarget :: string)
+			if (!seeDeferred && !build.resolves(db, see, project.name)) {
 				table.insert(findings, `{where}: {e.id}: @see {see} names no doc entry`)
 			}
 		}
@@ -129,7 +138,7 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 	// Coverage.
 	const spec = project.coverageSpec
 	const needsBrief = spec != nil && spec.needsBrief || function(e: Entry): boolean {
-		return e.kind != "page"
+		return db:find(e.id) != nil && db:needsBrief(e.id)
 	}
 	const required: { [string]: { source: string, documented: boolean } } = {}
 	const requiredIds: { string } = {}

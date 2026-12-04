@@ -11,7 +11,10 @@ plugin "lantern_tests" {
 
 module "tests" {
     sources = glob("../../tests/*.cpp"),
+    private_includes = { "../../tests" },
     deps = { private = { "lantern/core", "lantern/code", "hamr/test" } },
+    // A project's vocabulary (TinyEngine's, the richest), for the page cases.
+    embed = { { name = "lantern_fixtures", files = glob("../../tests/fixtures/*") } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,
     cpp_std = "c++20",

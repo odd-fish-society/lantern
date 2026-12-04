@@ -25,6 +25,7 @@ module "code" {
 module "core" {
     sources = glob("../../core/src/*.cpp"),
     public_includes = { "../../core/include" },
+    private_includes = { "../../core/src" },
     deps = { private = { "rapidjson/rapidjson", "lantern/code" } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,

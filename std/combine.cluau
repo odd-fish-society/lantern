@@ -1,0 +1,59 @@
+// `lantern combine`: databases of several projects as one - the first is
+// the default project - checked as a whole. Every link must resolve in the
+// combination: a link into a project the combination leaves out fails, and
+// so does one into a project whose included version lacks the id (the
+// message names the version the link was made against).
+
+const fs = require("@std/fs")
+const native = require("@lantern/native")
+const build = require("@lantern/build")
+
+const M = {}
+
+// The combination of the database files; its errors.
+function M.check(files: { string }): { string } {
+	const errors: { string } = {}
+	const db = native.database()
+	const madeAgainst: { [string]: { [string]: string } } = {} // project -> reached project -> version
+	for (_, file in ipairs(files)) {
+		const ok, result = pcall(function() {
+			return db:addFile(fs.read(file))
+		})
+		if (!ok) {
+			table.insert(errors, `{file}: {result}`)
+			continue
+		}
+		const summary = result :: any // allow-any: addFile's summary
+		const reach: { [string]: string } = madeAgainst[summary.project] || {}
+		for (_, r in ipairs(summary.reached)) {
+			reach[r.project] = r.version
+		}
+		madeAgainst[summary.project] = reach
+	}
+	const versions: { [string]: string } = {}
+	for (_, p in ipairs(db:projects())) {
+		versions[p.project] = p.version
+	}
+	for (_, link in ipairs(db:links())) {
+		const id = (string.match(link.target, "^([^#]*)") :: string)
+		if (build.resolves(db, id, link.project)) {
+			continue
+		}
+		const where = if (link.source != "") link.source else link.from
+		const target = string.match(id, "^([^:/]*)/")
+		if (target != nil && !db:hasProject(target :: string)) {
+			table.insert(errors, `{where}: {link.from}: the link [[{link.target}]] goes into {target}, which this combination does not include`)
+		} else if (target != nil) {
+			const against = (madeAgainst[link.project] || {})[target :: string]
+			const at = versions[target :: string] || ""
+			const note = if (against != nil && against != "" && against != at) ` (made against {target} {against}, combined with {at})` else ""
+			table.insert(errors, `{where}: {link.from}: the link [[{link.target}]] names no entry of {target} {at}{note}`)
+		} else {
+			table.insert(errors, `{where}: {link.from}: the link [[{link.target}]] names no doc entry`)
+		}
+	}
+	table.sort(errors)
+	return errors
+}
+
+return M

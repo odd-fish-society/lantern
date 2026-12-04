@@ -19,13 +19,13 @@ const hamrDir = suite:var("hamrDir", "")
 const binDir = `.kiln/out/linux-{kilnConfig}/bin`
 
 suite:step("build", {
-	doc = "Builds the suite with Kiln, warnings as errors.",
+	doc = "Builds the suite and the tool with Kiln, warnings as errors.",
 	resources = { exclusive = true },
 	timeout = 900,
 	budget = 30,
-	paths = { "core/**", "tests/**", "kiln.workspace.cluau", "build/**", "plugins/**" },
+	paths = { "core/**", "code/**", "tool/**", "std/**", "site/**", "tests/**", "kiln.workspace.cluau", "build/**", "plugins/**" },
 	run = function(ctx: Context) {
-		const argv = { kiln, "build", "lantern_tests", "--config", kilnConfig, "--feature", "werror=1", "-j", tostring(host.cores()), "--progress", "plain" }
+		const argv = { kiln, "build", "lantern_tests", "lantern", "--config", kilnConfig, "--feature", "werror=1", "-j", tostring(host.cores()), "--progress", "plain" }
 		for (word in string.gmatch(kilnArgs, "%S+")) {
 			table.insert(argv, word)
 		}
@@ -48,5 +48,14 @@ hamr.tests(suite, "tests", {
 	env = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1" },
 	stepTimeout = 300,
 	budget = 20,
-	paths = { "core/**", "tests/**" },
+	paths = { "core/**", "code/**", "tests/**" },
+})
+
+suite:step("tool", {
+	doc = "The tool on its fixture projects (tests/tool/): two projects that link each other build, combine and render as one site; a broken one fails its check with each fault named.",
+	needs = { "build" },
+	timeout = 120,
+	budget = 5,
+	paths = { "core/**", "tool/**", "std/**", "site/**", "tests/tool/**" },
+	run = { "sh", "tests/tool/run.sh", binDir .. "/lantern" },
 })

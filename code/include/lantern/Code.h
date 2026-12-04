@@ -1,19 +1,20 @@
 #pragma once
 
-// Syntax colouring for wisp::CodeEditor. A tokenizer works a line at a time
-// and carries a 32-bit state across lines (an open long string or block
-// comment), so the editor re-tokenizes from the first changed line only.
-// LuauTokenizer is the one implementation: pure Luau syntax plus a
-// caller-supplied set of names to show as globals (the editor passes the
-// engine's script API).
+// Syntax colouring, shared by everything that shows code: a code editor, a
+// help panel's document view and Lantern's site. A tokenizer works a line at
+// a time and carries a 32-bit state across lines (an open long string or
+// block comment), so an editor re-tokenizes from the first changed line
+// only. LuauTokenizer reads Luau and cluau, with a caller-supplied set of
+// names to show as globals (an editor passes its script API).
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
-namespace wisp::code {
+namespace lantern::code {
 
 	enum class TokenKind : uint8_t
 	{
@@ -25,7 +26,7 @@ namespace wisp::code {
 		Comment,
 		Operator,
 		Function, // a name followed by '('
-		Global,   // a caller-listed name (the engine's API, the standard library)
+		Global,   // a caller-listed name (a host's API, the standard library)
 	};
 
 	struct Token
@@ -59,4 +60,12 @@ namespace wisp::code {
 		LuauSyntax m_Syntax = LuauSyntax::Luau;
 	};
 
-} // namespace wisp::code
+	// The tokenizer for a code block's language (a fence's info string):
+	// "luau" and "lua" read as Luau, "cluau" as cluau; nullptr for any other.
+	std::shared_ptr<const ITokenizer> TokenizerFor(std::string_view language);
+
+	// A token kind's CSS class in Lantern's site ("tk-keyword"); nullptr
+	// for plain text.
+	const char* TokenClass(TokenKind kind);
+
+} // namespace lantern::code

@@ -1,9 +1,9 @@
-#include "Wisp/Code/Tokenizer.h"
+#include "lantern/Code.h"
 
 #include <algorithm>
 #include <cctype>
 
-namespace wisp::code {
+namespace lantern::code {
 
 	namespace {
 
@@ -251,4 +251,4 @@ namespace wisp::code {
 		return 0;
 	}
 
-} // namespace wisp::code
+} // namespace lantern::code

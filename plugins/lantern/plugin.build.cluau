@@ -1,6 +1,11 @@
-// Lantern's core (`lantern/core`): the Markdown parser, the doc model and
-// the HTML renderer, headers in core/include/lantern/. RapidJSON is private
-// to it: no public header includes it.
+// Lantern's libraries:
+//
+//   lantern/code   the tokenizers (code/include/lantern/Code.h): syntax
+//                  colouring for a code editor, a document view and the site;
+//                  no dependencies
+//   lantern/core   the Markdown parser, the doc model and the HTML renderer
+//                  (core/include/lantern/); RapidJSON is private to it: no
+//                  public header includes it
 
 const flags = require "build/flags"
 
@@ -9,10 +14,18 @@ plugin "lantern" {
     public_deps = { "rapidjson" },
 }
 
+module "code" {
+    sources = glob("../../code/src/*.cpp"),
+    public_includes = { "../../code/include" },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+    cpp_std = "c++20",
+}
+
 module "core" {
     sources = glob("../../core/src/*.cpp"),
     public_includes = { "../../core/include" },
-    deps = { private = { "rapidjson/rapidjson" } },
+    deps = { private = { "rapidjson/rapidjson", "lantern/code" } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,
     cpp_std = "c++20",

@@ -6,8 +6,9 @@
 // the page's folder. A doc link that resolves nowhere is recorded as an
 // error and written as a dead link, so a site build can fail on it.
 //
-// Code blocks are coloured by the caller's highlighter (Lantern has no
-// tokenizers of its own yet); without one, code is escaped text.
+// Code blocks are coloured by the caller's highlighter - CodeHighlighter()
+// is Lantern's own (lantern/Code.h's tokenizers); without one, code is
+// escaped text.
 
 #include "lantern/DocModel.h"
 #include "lantern/Markdown.h"
@@ -37,6 +38,10 @@ namespace lantern::html {
 	// The highlighter for a fence's info string ("cluau", "luau"); an empty
 	// function leaves the block plain.
 	using HighlighterFor = std::function<LineHighlighter(std::string_view info)>;
+
+	// Lantern's highlighter: the tokenizer lantern::code::TokenizerFor gives
+	// the language, each token's kind as its CSS class (code::TokenClass).
+	HighlighterFor CodeHighlighter();
 
 	// The heading anchors of an id's page (md::Outline's), for checking a
 	// `[[id#anchor]]` link.

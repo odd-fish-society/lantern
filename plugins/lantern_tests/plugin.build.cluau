@@ -11,7 +11,7 @@ plugin "lantern_tests" {
 
 module "tests" {
     sources = glob("../../tests/*.cpp"),
-    deps = { private = { "lantern/core", "hamr/test" } },
+    deps = { private = { "lantern/core", "lantern/code", "hamr/test" } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,
     cpp_std = "c++20",

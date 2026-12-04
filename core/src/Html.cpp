@@ -5,6 +5,8 @@
 
 #include "lantern/Html.h"
 
+#include "lantern/Code.h"
+
 #include <algorithm>
 #include <cctype>
 
@@ -35,6 +37,25 @@ namespace lantern::html {
 			if (c == '/')
 				root += "../";
 		return root;
+	}
+
+	HighlighterFor CodeHighlighter()
+	{
+		return [](std::string_view info) -> LineHighlighter {
+			std::shared_ptr<const code::ITokenizer> tokenizer = code::TokenizerFor(info);
+			if (!tokenizer)
+				return {};
+			return [tokenizer, tokens = std::vector<code::Token>()](std::string_view line, uint32_t state, std::vector<Span>& spans) mutable {
+				tokens.clear();
+				const uint32_t next = tokenizer->TokenizeLine(line, state, tokens);
+				for (const code::Token& t : tokens)
+				{
+					const char* cls = code::TokenClass(t.Kind);
+					spans.push_back({ t.Start, t.Length, cls ? std::string_view(cls) : std::string_view() });
+				}
+				return next;
+			};
+		};
 	}
 
 	Renderer::Renderer(const doc::Database& db, HighlighterFor highlight)

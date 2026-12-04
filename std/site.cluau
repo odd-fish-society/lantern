@@ -122,7 +122,7 @@ function M.render(options: SiteOptions): (number, { string }) {
 		if (#backlinks > 0 && e.kind != "type") {
 			md = md .. "## Linked from\n\n"
 			for (i = 1, math.min(#backlinks, 20)) {
-				md = md .. "- [[" .. backlinks[i].id .. "]]\n"
+				md = md .. "- [[" .. string.gsub(backlinks[i].id, "|", "\\|") .. "]]\n"
 			}
 		}
 		const name = db:displayName(e.id)

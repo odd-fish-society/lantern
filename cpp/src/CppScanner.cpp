@@ -167,6 +167,30 @@ namespace lantern::cpp {
 			return true;
 		}
 
+		// The top-level '=' that starts an initializer: not one that is part of
+		// an operator's name (`operator=`, `operator==`, `operator|=`).
+		size_t AssignEq(std::string_view decl, size_t from = 0)
+		{
+			for (size_t eq = TopLevel(decl, '=', from); eq != std::string_view::npos; eq = TopLevel(decl, '=', eq + 1))
+			{
+				size_t back = eq;
+				while (back > 0 && std::string_view("=!<>+-*/%&|^~ ").find(decl[back - 1]) != std::string_view::npos)
+					back--;
+				if (back >= 8 && decl.substr(back - 8, 8) == "operator" && (back == 8 || !IsIdent(decl[back - 9])))
+					continue;
+				// The rest of an operator token (`==`, `<=`) is not an assignment.
+				if (eq + 1 < decl.size() && decl[eq + 1] == '=')
+				{
+					eq++;
+					continue;
+				}
+				if (eq > 0 && std::string_view("=!<>").find(decl[eq - 1]) != std::string_view::npos)
+					continue;
+				return eq;
+			}
+			return std::string_view::npos;
+		}
+
 		struct Scope
 		{
 			enum class Kind
@@ -692,7 +716,18 @@ namespace lantern::cpp {
 					std::string name = Trim(std::string_view(head).substr(9));
 					m_Pos++; // the '{'
 					const bool skip = Skipping() || name.empty()
-						|| std::find(m_Options.SkipNamespaces.begin(), m_Options.SkipNamespaces.end(), name) != m_Options.SkipNamespaces.end();
+						|| std::any_of(m_Options.SkipNamespaces.begin(), m_Options.SkipNamespaces.end(), [&](const std::string& skipped) {
+							   // `detail` skips `namespace detail` and `namespace a::detail`.
+							   size_t start = 0;
+							   for (size_t end = name.find("::"); ; end = name.find("::", start))
+							   {
+								   if (name.substr(start, end == std::string::npos ? std::string::npos : end - start) == skipped)
+									   return true;
+								   if (end == std::string::npos)
+									   return false;
+								   start = end + 2;
+							   }
+						   });
 					std::string qualified = Qualified(name);
 					if (!skip && !doc.empty())
 					{
@@ -720,7 +755,7 @@ namespace lantern::cpp {
 					ClassScope(head, templ, doc, line, emit);
 					return;
 				}
-				if (paren != std::string::npos && TopLevel(head, '=') > paren)
+				if (paren != std::string::npos && AssignEq(head) > paren)
 				{
 					// A function's definition: its declaration, its body skipped.
 					SkipBraces();
@@ -1023,13 +1058,7 @@ namespace lantern::cpp {
 					if (StartsWithWord(decl, key) && TopLevel(decl, '(') == std::string::npos && decl.find('=') == std::string::npos)
 						return;
 				const size_t paren = TopLevel(decl, '(');
-				size_t eq = TopLevel(decl, '=');
-				// `operator=` / `operator==`: the '=' names the operator.
-				while (eq != std::string::npos && eq >= 8 && Trim(std::string_view(decl).substr(0, eq)).ends_with("operator"))
-					eq = TopLevel(decl, '=', decl.find_first_not_of("=", eq));
-				for (const char* op : { "operator<=", "operator>=", "operator!=", "operator+=", "operator-=", "operator*=", "operator/=" })
-					if (const size_t at = decl.find(op); at != std::string::npos && eq == at + std::string_view(op).size() - 1)
-						eq = TopLevel(decl, '=', eq + 1);
+				const size_t eq = AssignEq(decl);
 				if (paren != std::string::npos && (eq == std::string::npos || paren < eq))
 				{
 					// `void (*fn)(int)`: a function pointer, read as a field.
@@ -1053,7 +1082,7 @@ namespace lantern::cpp {
 					std::string one = Trim(std::string_view(rest).substr(0, comma));
 					rest = comma == std::string::npos ? std::string() : rest.substr(comma + 1);
 					std::string init;
-					if (const size_t e = TopLevel(one, '='); e != std::string::npos)
+					if (const size_t e = AssignEq(one); e != std::string::npos)
 					{
 						init = Trim(std::string_view(one).substr(e + 1));
 						one = Trim(std::string_view(one).substr(0, e));
@@ -1076,10 +1105,12 @@ namespace lantern::cpp {
 					}
 					// An array's extent stays with the type.
 					std::string extent;
-					if (!one.empty() && one.back() == ']')
+					while (!one.empty() && one.back() == ']')
 					{
 						const size_t open = one.rfind('[');
-						extent = one.substr(open);
+						if (open == std::string::npos)
+							break;
+						extent = one.substr(open) + extent;
 						one = Trim(std::string_view(one).substr(0, open));
 					}
 					std::string name;

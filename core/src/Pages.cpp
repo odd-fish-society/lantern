@@ -107,14 +107,15 @@ namespace lantern::doc {
 		std::string ColumnValue(const Column& column, const Entry& e, const Vocabulary& vocab)
 		{
 			const std::string& v = column.Value;
+			const std::string id = md::DocLinkText(e.Id);
 			if (v == "link")
-				return "[[" + e.Id + "|" + DisplayName(e, vocab) + "]]";
+				return "[[" + id + "|" + md::DocLinkText(DisplayName(e, vocab)) + "]]";
 			if (v == "link-name")
-				return "[[" + e.Id + "|" + e.Name + "]]";
+				return "[[" + id + "|" + md::DocLinkText(e.Name) + "]]";
 			if (v == "link-short")
-				return "[[" + e.Id + "|" + ShortName(e.Name) + "]]";
+				return "[[" + id + "|" + md::DocLinkText(ShortName(e.Name)) + "]]";
 			if (v == "link-signature")
-				return "[[" + e.Id + "|" + Cell(e.Signature.empty() ? e.Name : e.Signature) + "]]";
+				return "[[" + id + "|" + Cell(e.Signature.empty() ? e.Name : e.Signature) + "]]";
 			if (v == "name")
 				return DisplayName(e, vocab);
 			if (v == "type")
@@ -272,7 +273,7 @@ namespace lantern::doc {
 			for (const std::string& ownerKind : kind->Owners)
 				if (const Entry* o = db.Resolve(ownerKind + ":" + owner, e.Project))
 				{
-					line += " of [[" + o->Id + "]]";
+					line += " of [[" + md::DocLinkText(o->Id) + "]]";
 					break;
 				}
 		}
@@ -390,7 +391,7 @@ namespace lantern::doc {
 		{
 			md += "## See also\n\n";
 			for (const std::string& see : e.SeeAlso)
-				md += "- [[" + see + "]]\n";
+				md += "- [[" + md::DocLinkText(see) + "]]\n";
 			md += "\n";
 		}
 		return md;
@@ -459,7 +460,7 @@ namespace lantern::doc {
 					continue;
 				md += "## " + section.Title + "\n\n";
 				for (const Entry* page : pages)
-					md += "- [[" + page->Id + "]]" + (page->Brief.empty() ? "" : " - " + page->Brief) + "\n";
+					md += "- [[" + md::DocLinkText(page->Id) + "]]" + (page->Brief.empty() ? "" : " - " + page->Brief) + "\n";
 				md += "\n";
 			}
 			std::vector<std::string> indexes;

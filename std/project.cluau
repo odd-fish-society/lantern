@@ -258,13 +258,31 @@ local function globList(patterns: string | { string }): { string } {
 function ProjectMethods.cpp(self: Project, spec: CppSpec) {
 	self:producer("cpp", function(): { Entry } {
 		const out: { Entry } = {}
+		// A declaration in two headers (an alias repeated, a template declared
+		// in one and defined in another) is one entry, as overloads are: its
+		// signatures, the first documented one's doc.
+		const byId: { [string]: Entry } = {}
 		for (_, file in ipairs(globList(spec.headers))) {
 			const entries, warnings = native.scanCpp(fs.read(file), {
 				source = file, plugin = spec.plugin || self.name, plain = spec.plain == true,
 				skip = spec.skip || { "detail" }, documentedOnly = spec.documentedOnly == true,
 			})
 			for (_, e in ipairs(entries)) {
-				table.insert(out, e)
+				const first = byId[e.id]
+				if (first == nil) {
+					byId[e.id] = e
+					table.insert(out, e)
+				} else {
+					const signature = e.signature || ""
+					if (signature != "" && string.find(first.signature || "", signature, 1, true) == nil) {
+						first.signature = if (first.signature != nil && first.signature != "") `{first.signature}\n{signature}` else signature
+					}
+					if ((first.brief || "") == "" && (e.brief || "") != "") {
+						first.brief = e.brief
+						first.body = e.body
+						first.source = e.source
+					}
+				}
 			}
 			for (_, w in ipairs(warnings)) {
 				table.insert(self.warnings, `{file}:{w.line}: {w.message}`)
@@ -311,12 +329,24 @@ function ProjectMethods.commands(self: Project, spec: CommandsSpec) {
 		for (_, name in ipairs(spec.skip || {})) {
 			skip[name] = true
 		}
+		// A tool that cannot be started (not built here) gives no pages and a
+		// warning, which `lantern check` reports.
+		let missing = false
 		const run = function(args: { string }): string {
+			if (missing) {
+				return ""
+			}
 			const argv: { string } = table.clone(spec.tool)
 			for (_, a in ipairs(args)) {
 				table.insert(argv, a)
 			}
-			return process.run(argv, { stderr = "merge" }).output
+			const ok, result = pcall(process.run, argv, { stderr = "merge" })
+			if (!ok) {
+				missing = true
+				table.insert(self.warnings, `{spec.tool[1]}: cannot run it for its commands ({result})`)
+				return ""
+			}
+			return (result :: any).output // allow-any: process.run's result
 		}
 		const toolName = string.match(spec.tool[1], "([^/]+)$") || spec.tool[1]
 		const commandPattern = spec.command || "^  (%w[%w%-]*)()  +(%S.*)$"

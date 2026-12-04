@@ -224,6 +224,42 @@ namespace m {
 		CHECK(r.Warnings[0].Line == 2);
 	}
 
+	TEST_CASE("cpp: operator definitions, 2-D arrays and qualified internal namespaces")
+	{
+		const cpp::Result r = ScanText(R"(
+namespace h::rhi {
+	/// Flags.
+	constexpr Usage& operator|=(Usage& a, Usage b) { return a = Usage(int(a) | int(b)); }
+	/// Or.
+	constexpr Usage operator|(Usage a, Usage b) { return Usage(int(a) | int(b)); }
+	struct Desc
+	{
+		/// The clear values.
+		float ClearValues[8][4] = {};
+		/// Same.
+		bool operator==(const Desc& other) const
+		{
+			return true;
+		}
+		/// Not the same.
+		bool operator!=(const Desc& other) const { return !(*this == other); }
+	};
+}
+namespace h::detail {
+	void Hidden();
+}
+)");
+		CHECK(r.Warnings.empty());
+		CHECK(Find(r, "function:h::rhi::operator|=")->Signature == "constexpr Usage& operator|=(Usage& a, Usage b)");
+		CHECK(Find(r, "function:h::rhi::operator|"));
+		const doc::Entry* clear = Find(r, "member:h::rhi::Desc.ClearValues");
+		REQUIRE(clear);
+		CHECK(clear->Type == "float[8][4]");
+		CHECK(Find(r, "method:h::rhi::Desc.operator==")->Signature == "bool operator==(const Desc& other) const");
+		CHECK(Find(r, "method:h::rhi::Desc.operator!=")->Brief == "Not the same.");
+		CHECK_FALSE(Find(r, "function:h::detail::Hidden"));
+	}
+
 	TEST_CASE("cpp golden: each library's header reads as its golden says")
 	{
 		const bool update = std::getenv("LANTERN_UPDATE_GOLDENS") != nullptr;

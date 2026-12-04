@@ -5,6 +5,7 @@
 #include "hamr/test.h"
 #include "lantern/Code.h"
 #include "lantern/Html.h"
+#include "lantern/Scripts.h"
 
 #include <string>
 #include <vector>
@@ -71,6 +72,47 @@ namespace lantern_code_tests {
 			== "<pre><code class=\"language-luau\"><span class=\"tk-keyword\">local</span> x <span class=\"tk-operator\">=</span> "
 			   "<span class=\"tk-literal\">nil</span></code></pre>\n");
 		CHECK(r.Page("```text\nlocal\n```") == "<pre><code class=\"language-text\">local</code></pre>\n");
+	}
+
+	TEST_CASE("scripts: a module's exports are what it returns")
+	{
+		lantern::scripts::Options o;
+		o.Source = "std/csv.cluau";
+		o.Module = "@std/csv";
+		o.PlainComments = true;
+		const auto entries = lantern::scripts::ModuleEntries(R"(// CSV text.
+
+const SetMethods = {}
+function SetMethods.add(x: number) {
+}
+
+// Rows of a text.
+function parse(text: string): { string } {
+	return {}
+}
+
+const records = function(text: string): { string } {
+	return {}
+}
+
+return { parse = parse, records = records, version = "1" }
+)", o);
+		REQUIRE(entries.size() == 4);
+		CHECK(entries[0].Id == "module:@std/csv");
+		CHECK(entries[0].Brief == "CSV text.");
+		CHECK(entries[1].Id == "export:@std/csv.parse");
+		CHECK(entries[1].Brief == "Rows of a text.");
+		CHECK(entries[1].Signature == "@std/csv.parse(text: string): { string }");
+		CHECK(entries[2].Id == "export:@std/csv.records");
+		CHECK(entries[3].Id == "export:@std/csv.version");
+		// `return M`: M's functions, not another table's.
+		lantern::scripts::Options lo;
+		lo.Source = "m.luau";
+		lo.Module = "m";
+		const auto m = lantern::scripts::ModuleEntries("local Other = {}\nfunction Other.no() end\nlocal M = {}\n--- Yes.\nfunction M.yes() end\nreturn M\n", lo);
+		REQUIRE(m.size() == 2);
+		CHECK(m[1].Id == "export:m.yes");
+		CHECK(m[1].Brief == "Yes.");
 	}
 
 } // namespace lantern_code_tests

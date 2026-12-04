@@ -202,7 +202,7 @@
    "id": "function:hamr::test::operator==",
    "kind": "function",
    "name": "hamr::test::operator==",
-   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const T& lhs, const Approx& rhs){ return rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const Approx& lhs, const T& rhs)",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const Approx& lhs, const T& rhs)",
    "source": "tests/cpp/headers/hamr_test.h:123",
    "plugin": "golden"
   },
@@ -210,7 +210,7 @@
    "id": "function:hamr::test::operator!=",
    "kind": "function",
    "name": "hamr::test::operator!=",
-   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const T& lhs, const Approx& rhs){ return !rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const Approx& lhs, const T& rhs)",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const Approx& lhs, const T& rhs)",
    "source": "tests/cpp/headers/hamr_test.h:127",
    "plugin": "golden"
   },
@@ -218,7 +218,7 @@
    "id": "function:hamr::test::operator<=",
    "kind": "function",
    "name": "hamr::test::operator<=",
-   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const T& lhs, const Approx& rhs){ return static_cast<double>(lhs) < rhs.Value() || rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const Approx& lhs, const T& rhs)",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const Approx& lhs, const T& rhs)",
    "source": "tests/cpp/headers/hamr_test.h:131",
    "plugin": "golden"
   },
@@ -226,7 +226,7 @@
    "id": "function:hamr::test::operator>=",
    "kind": "function",
    "name": "hamr::test::operator>=",
-   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const T& lhs, const Approx& rhs){ return static_cast<double>(lhs) > rhs.Value() || rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const Approx& lhs, const T& rhs)",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const Approx& lhs, const T& rhs)",
    "source": "tests/cpp/headers/hamr_test.h:135",
    "plugin": "golden"
   },

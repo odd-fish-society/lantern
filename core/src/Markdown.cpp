@@ -194,6 +194,9 @@ namespace lantern::md {
 				const char c = row[i];
 				if (c == '\\' && i + 1 < row.size() && row[i + 1] == '|')
 				{
+					// Inside a doc link the escape stays: the link reads it.
+					if (inDocLink)
+						cell += '\\';
 					cell += '|';
 					i++;
 					continue;
@@ -942,10 +945,32 @@ namespace lantern::md {
 						const std::string body = Trim(s.substr(i + 2, close - i - 2));
 						Inline link;
 						link.Kind = InlineKind::DocLink;
-						const size_t bar = body.find('|');
-						link.Target = Trim(std::string_view(body).substr(0, bar));
+						// The first '|' not escaped ends the id (`\|` is a '|'
+						// of the id or the label: `operator\|`).
+						size_t bar = std::string::npos;
+						for (size_t k = 0; k < body.size(); k++)
+						{
+							if (body[k] == '\\' && k + 1 < body.size() && body[k + 1] == '|')
+								k++;
+							else if (body[k] == '|')
+							{
+								bar = k;
+								break;
+							}
+						}
+						auto unescape = [](std::string_view t) {
+							std::string out;
+							for (size_t k = 0; k < t.size(); k++)
+							{
+								if (t[k] == '\\' && k + 1 < t.size() && t[k + 1] == '|')
+									k++;
+								out += t[k];
+							}
+							return Trim(out);
+						};
+						link.Target = unescape(std::string_view(body).substr(0, bar));
 						if (bar != std::string::npos)
-							link.Text = Trim(std::string_view(body).substr(bar + 1));
+							link.Text = unescape(std::string_view(body).substr(bar + 1));
 						out.push_back(std::move(link));
 						i = close + 2;
 						textStart = i;
@@ -1331,6 +1356,18 @@ namespace lantern::md {
 	{
 		const std::string fence(std::max<size_t>(3, LongestRun(code, '`') + 1), '`');
 		return fence + std::string(info) + "\n" + std::string(code) + "\n" + fence;
+	}
+
+	std::string DocLinkText(std::string_view text)
+	{
+		std::string out;
+		for (char c : text)
+		{
+			if (c == '|')
+				out += '\\';
+			out += c;
+		}
+		return out;
 	}
 
 	std::pair<std::string_view, std::string_view> SplitAnchor(std::string_view target)

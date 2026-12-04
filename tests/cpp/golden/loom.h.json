@@ -704,6 +704,14 @@
    "plugin": "golden"
   },
   {
+   "id": "method:loom::Future.operator=",
+   "kind": "method",
+   "name": "loom::Future.operator=",
+   "signature": "Future& operator=(Future&& other) noexcept",
+   "source": "tests/cpp/headers/loom.h:617",
+   "plugin": "golden"
+  },
+  {
    "id": "method:loom::Future.IsValid",
    "kind": "method",
    "name": "loom::Future.IsValid",
@@ -838,6 +846,14 @@
    "brief": "Completes the future with BrokenPromise if it was never set.",
    "signature": "~Promise()",
    "source": "tests/cpp/headers/loom.h:731",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.operator=",
+   "kind": "method",
+   "name": "loom::Promise.operator=",
+   "signature": "Promise& operator=(Promise&& other) noexcept",
+   "source": "tests/cpp/headers/loom.h:733",
    "plugin": "golden"
   },
   {

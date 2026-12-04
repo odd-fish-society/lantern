@@ -145,6 +145,9 @@ namespace lantern::md {
 	std::string CodeSpan(std::string_view text);
 	std::string CodeFence(std::string_view code, std::string_view info);
 
+	// A doc link's id or label as written inside `[[...]]`: a '|' escaped.
+	std::string DocLinkText(std::string_view text);
+
 	// A link target safe to follow: a relative path or `#anchor`, or one of
 	// the schemes http, https, mailto and ftp. (`javascript:`, `data:` and
 	// the rest are not.)

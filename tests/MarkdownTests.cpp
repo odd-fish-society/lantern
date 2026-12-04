@@ -334,4 +334,20 @@ TEST_CASE("markdown: code spans and fences for generated text read back as the t
 	CHECK(doc.Blocks[0].Info == "luau");
 }
 
+TEST_CASE("markdown: a doc link's id may hold an escaped '|'")
+{
+	auto inlines = ParseInlines("[[function:ns::operator\\||op\\|]] and [[function:ns::operator\\|]]");
+	REQUIRE(inlines.size() == 3);
+	CHECK(inlines[0].Target == "function:ns::operator|");
+	CHECK(inlines[0].Text == "op|");
+	CHECK(inlines[2].Target == "function:ns::operator|");
+	CHECK(DocLinkText("a|b") == "a\\|b");
+	// In a table cell too.
+	const Document doc = Parse("| x |\n|---|\n| [[f:operator\\||or]] |");
+	REQUIRE(doc.Blocks.size() == 1);
+	REQUIRE(doc.Blocks[0].Rows.size() == 2);
+	REQUIRE(doc.Blocks[0].Rows[1][0].size() == 1);
+	CHECK(doc.Blocks[0].Rows[1][0][0].Target == "f:operator|");
+}
+
 } // namespace lantern_markdown_tests

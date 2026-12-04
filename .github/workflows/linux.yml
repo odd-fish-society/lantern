@@ -39,10 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: odd-fish-society/kiln/.github/actions/setup-kiln@v0.6.0
+      - uses: odd-fish-society/kiln/.github/actions/setup-kiln@52899fce4a08cb1cab6cf23c34d4aeeaf832ff9a # v0.7.0
         id: kiln
         with:
-          version: 0.6.0
+          version: 0.7.0
+          sha256: 9c282ec691867c42c5bff35554de937fcb7074484321d6a3529eeb81d02df6ac
 
       - name: Check the manifests
         run: kiln check --defs "$(dirname "${{ steps.kiln.outputs.kiln }}")/../types/build.d.luau"

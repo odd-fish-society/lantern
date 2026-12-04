@@ -13,7 +13,7 @@
 // or hamr plugin of its own, uses its own and fetches nothing for it.
 
 workspace "lantern" {
-    kiln_version = ">=0.6",
+    kiln_version = ">=0.7",
     strict_globs = true,
     cpp_std = "c++20",
     default_config = "release",
@@ -22,11 +22,11 @@ workspace "lantern" {
     },
 }
 
-// cluau 0.36.1: the translator and the script runtime (its standard
+// cluau 0.36.2: the translator and the script runtime (its standard
 // library, the checker), and Luau through it.
 dependency "cluau" {
-    git = "/home/workstation/cluau",
-    commit = "01dac1001f957cf3163f7521f825e895444dedab",
+    git = "https://github.com/odd-fish-society/cluau.git",
+    commit = "74584f1315b1d7b09a150c14bffcd0086fedb65d",
 }
 
 // RapidJSON: the doc model's JSON forms.

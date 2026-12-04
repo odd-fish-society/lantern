@@ -57,7 +57,7 @@ lantern render --serve
 C++20 and RapidJSON; the tool embeds cluau's runtime (and Luau), and the
 suite uses hamr's C++ test library. Linux is what is checked today.
 
-With [Kiln](https://github.com/odd-fish-society/kiln) 0.6 or later:
+With [Kiln](https://github.com/odd-fish-society/kiln) 0.7 or later:
 
 ```sh
 kiln build lantern lantern_tests

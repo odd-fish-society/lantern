@@ -1,0 +1,56 @@
+# Publishes a rendered site to the repository's GitHub Pages branch
+# (gh-pages), under its version and as `latest`, with a root page that
+# sends a reader to `latest/`. The branch is created on the first release.
+# The repository's Pages setting serves the branch.
+#
+#     - uses: odd-fish-society/lantern/.github/actions/publish-site@v0.1.0
+#       with:
+#         site: site
+#         version: ${{ env.TAG }}
+name: Publish a docs site
+description: Publish a rendered Lantern site to GitHub Pages, versioned and as latest
+inputs:
+  site:
+    description: The rendered site's directory
+    required: true
+  version:
+    description: The version it documents (a folder of its own)
+    required: true
+  token:
+    description: A token that may push to the repository
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SITE: ${{ inputs.site }}
+        VERSION: ${{ inputs.version }}
+        TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        site="$(cd "$SITE" && pwd)"
+        pages="$RUNNER_TEMP/pages"
+        rm -rf "$pages"
+        remote="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+        if git ls-remote --exit-code --heads "$remote" gh-pages > /dev/null; then
+          git clone --depth 1 --branch gh-pages "$remote" "$pages"
+        else
+          git init -q "$pages"
+          git -C "$pages" checkout -q --orphan gh-pages
+          git -C "$pages" remote add origin "$remote"
+        fi
+        for folder in "$VERSION" latest; do
+          rm -rf "$pages/$folder"
+          mkdir -p "$pages/$folder"
+          cp -R "$site/." "$pages/$folder/"
+        done
+        printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=latest/"><a href="latest/">latest</a>\n' > "$pages/index.html"
+        touch "$pages/.nojekyll"
+        git -C "$pages" add -A
+        if git -C "$pages" diff --cached --quiet; then
+          echo "the site is unchanged"
+          exit 0
+        fi
+        git -C "$pages" -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Docs: $VERSION"
+        git -C "$pages" push -q origin gh-pages

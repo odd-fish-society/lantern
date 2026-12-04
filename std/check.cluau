@@ -92,6 +92,10 @@ function M.readBaseline(file: string): { string } {
 function M.run(project: Project, options: CheckOptions): ({ string }, string, number) {
 	const findings: { string } = {}
 	const entries = M.gather(project, findings)
+	// What a producer could not read is a finding.
+	for (_, w in ipairs(project.warnings)) {
+		table.insert(findings, w)
+	}
 	// The project's vocabulary first: its kinds decide what needs a brief.
 	const db = native.database()
 	db:addFile(native.writeDatabase({ project = project.name, vocabulary = projectLib.vocabularyJson(project), plugin = "", build = "", sections = {}, entries = {} }))

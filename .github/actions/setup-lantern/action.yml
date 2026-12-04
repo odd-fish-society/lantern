@@ -1,0 +1,38 @@
+# Installs a released `lantern` (a Linux x86-64 binary, its standard library
+# and site shell built in) and puts it on PATH.
+#
+#     - uses: odd-fish-society/lantern/.github/actions/setup-lantern@v0.1.0
+#       with:
+#         version: 0.1.0
+name: Set up Lantern
+description: Install a released lantern binary
+inputs:
+  version:
+    description: The release (X.Y.Z)
+    required: true
+outputs:
+  lantern:
+    description: The binary's path
+    value: ${{ steps.install.outputs.lantern }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TOOL_CACHE/lantern/$VERSION"
+        name="lantern-v$VERSION-linux-x86_64"
+        if [ ! -x "$dir/$name/lantern" ]; then
+          mkdir -p "$dir"
+          base="https://github.com/odd-fish-society/lantern/releases/download/v$VERSION"
+          curl -fsSL "$base/$name.tar.gz" -o "$dir/$name.tar.gz"
+          curl -fsSL "$base/SHA256SUMS" -o "$dir/SHA256SUMS"
+          (cd "$dir" && grep " $name.tar.gz\$" SHA256SUMS | sha256sum -c -)
+          tar -xzf "$dir/$name.tar.gz" -C "$dir"
+        fi
+        echo "$dir/$name" >> "$GITHUB_PATH"
+        echo "lantern=$dir/$name/lantern" >> "$GITHUB_OUTPUT"
+        "$dir/$name/lantern" version

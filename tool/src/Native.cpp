@@ -3,6 +3,8 @@
 #include "lantern/DocModel.h"
 #include "lantern/Html.h"
 #include "lantern/Markdown.h"
+#include "lantern/Cpp.h"
+#include "lantern/Scripts.h"
 #include "lantern/Version.h"
 
 #include "cluau/runtime.h"
@@ -447,6 +449,89 @@ namespace lantern::tool {
 			}
 			out += '"';
 			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
+		bool BoolField(lua_State* L, int table, const char* key)
+		{
+			lua_getfield(L, table, key);
+			const bool v = lua_toboolean(L, -1);
+			lua_pop(L, 1);
+			return v;
+		}
+
+		// scanCpp(text, { source, plugin, plain, skip, documentedOnly }):
+		// the header's entries and its warnings ({ line, message }).
+		int ScanCpp(lua_State* L)
+		{
+			const std::string text = CheckString(L, 1);
+			luaL_checktype(L, 2, LUA_TTABLE);
+			cpp::Options o;
+			o.Source = FieldString(L, 2, "source");
+			o.Plugin = FieldString(L, 2, "plugin");
+			o.PlainComments = BoolField(L, 2, "plain");
+			o.DocumentedOnly = BoolField(L, 2, "documentedOnly");
+			lua_getfield(L, 2, "skip");
+			if (lua_istable(L, -1))
+				o.SkipNamespaces = Strings(L, lua_gettop(L));
+			lua_pop(L, 1);
+			const cpp::Result r = cpp::Scan(text, o);
+			PushEntries(L, r.Entries);
+			lua_createtable(L, (int)r.Warnings.size(), 0);
+			for (size_t i = 0; i < r.Warnings.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetInt(L, "line", r.Warnings[i].Line);
+				SetString(L, "message", r.Warnings[i].Message);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			return 2;
+		}
+
+		scripts::Options ScriptOptions(lua_State* L, int table)
+		{
+			luaL_checktype(L, table, LUA_TTABLE);
+			scripts::Options o;
+			o.Source = FieldString(L, table, "source");
+			o.Plugin = FieldString(L, table, "plugin");
+			o.Module = FieldString(L, table, "module");
+			o.PlainComments = BoolField(L, table, "plain");
+			lua_getfield(L, table, "hooks");
+			if (lua_istable(L, -1))
+				o.Hooks = Strings(L, lua_gettop(L));
+			lua_pop(L, 1);
+			lua_getfield(L, table, "attributes");
+			if (lua_istable(L, -1))
+			{
+				o.Attributes.clear();
+				const int t = lua_gettop(L);
+				lua_pushnil(L);
+				while (lua_next(L, t) != 0)
+				{
+					if (lua_isstring(L, -2) && lua_isstring(L, -1))
+						o.Attributes[lua_tostring(L, -2)] = lua_tostring(L, -1);
+					lua_pop(L, 1);
+				}
+			}
+			lua_pop(L, 1);
+			return o;
+		}
+
+		int ClassEntriesFn(lua_State* L)
+		{
+			PushEntries(L, scripts::ClassEntries(CheckString(L, 1), ScriptOptions(L, 2)));
+			return 1;
+		}
+
+		int ModuleEntriesFn(lua_State* L)
+		{
+			PushEntries(L, scripts::ModuleEntries(CheckString(L, 1), ScriptOptions(L, 2)));
+			return 1;
+		}
+
+		int DeclarationEntriesFn(lua_State* L)
+		{
+			PushEntries(L, scripts::DeclarationEntries(CheckString(L, 1), ScriptOptions(L, 2)));
 			return 1;
 		}
 
@@ -943,7 +1028,8 @@ namespace lantern::tool {
 			{ "writeDatabase", WriteDatabase }, { "readSections", ReadSections }, { "firstSentence", FirstSentence },
 			{ "parseComment", ParseComment }, { "userDocLines", UserDocLines }, { "linkIds", LinkIds }, { "analyze", Analyze },
 			{ "sitePath", SitePath }, { "rootFor", RootFor }, { "escapeHtml", EscapeHtml }, { "jsonString", JsonString },
-			{ "siteFile", SiteFileFn }, { "generalVocabulary", GeneralVocabulary }, { "serve", ServeFn }, { "database", NewDatabase },
+			{ "siteFile", SiteFileFn }, { "generalVocabulary", GeneralVocabulary }, { "scanCpp", ScanCpp },
+			{ "classEntries", ClassEntriesFn }, { "moduleEntries", ModuleEntriesFn }, { "declarationEntries", DeclarationEntriesFn }, { "serve", ServeFn }, { "database", NewDatabase },
 			{ "renderer", NewRenderer }, { "runFile", RunFile },
 		};
 		lua_createtable(L, 0, (int)std::size(kFunctions) + 1);

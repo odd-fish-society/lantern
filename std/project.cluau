@@ -14,7 +14,7 @@ const json = require("@std/json")
 const native = require("@lantern/native")
 const types = require("@lantern/types")
 
-type Entry = types.Entry
+export type Entry = types.Entry
 type Section = types.Section
 type Rule = types.Rule
 
@@ -89,6 +89,54 @@ export type Project = {
 	types: (self: Project, spec: { [string]: any }) -> (), // allow-any: the type names' fields
 	constructors: (self: Project, list: { { prefix: string, name: string } }) -> (),
 	chords: (self: Project, spec: { [string]: any }) -> (), // allow-any: the chords' fields
+	cpp: (self: Project, spec: CppSpec) -> (),
+	cluau: (self: Project, spec: ScriptSpec) -> (),
+	modules: (self: Project, spec: ScriptSpec) -> (),
+	declarations: (self: Project, spec: ScriptSpec) -> (),
+	commands: (self: Project, spec: CommandsSpec) -> (),
+	warnings: { string },
+}
+
+// The C++ producer: public headers in the house style.
+export type CppSpec = {
+	headers: string | { string },     // glob(s)
+	plain: boolean?,                  // a `//` block documents (the headers keep `///` for nothing)
+	skip: { string }?,                // internal namespaces (default: detail)
+	documentedOnly: boolean?,
+	plugin: string?,
+}
+
+// The script producers: cluau classes, modules' exports, `.d.luau` declarations.
+export type ScriptSpec = {
+	files: string | { string },       // glob(s)
+	plain: boolean?,
+	plugin: string?,
+	// modules: the module's require name from its path (default: its stem).
+	name: ((path: string) -> string)?,
+	// cluau: the host's hook methods (not entries) and the attributes' flags.
+	hooks: { string }?,
+	attributes: { [string]: string }?,
+}
+
+// The command producer: a CLI's help text, read as its commands and their
+// options. `command` matches a command's line (captures: its name, its
+// arguments, its brief); `options` matches the header line of a command's
+// options (captures the command's name), and `option` an option's line under
+// it (captures: its flags, its brief). With `commandHelp`, each command's
+// own help is read for its options too. The defaults read Lantern's own
+// help.
+export type CommandsSpec = {
+	tool: { string },                 // the program and its fixed arguments
+	help: { string }?,                // default: { "help" }
+	command: string?,                 // default: "^  (%w[%w%-]*)()  +(%S.*)$"
+	options: string?,                 // default: "^(%w[%w%-]*) options:$"
+	option: string?,                  // default: "^  +(%-[^ ].-)  +(%S.*)$"
+	// A command's line whose brief is on the next line (captures: its name,
+	// its arguments).
+	commandWrapped: string?,
+	commandHelp: ((command: string) -> { string })?,
+	plugin: string?,
+	skip: { string }?,                // the commands left out (help itself, say)
 }
 
 const state: { current: Project?, vars: { [string]: string } } = { current = nil, vars = {} }
@@ -187,6 +235,150 @@ function ProjectMethods.chords(self: Project, spec: { [string]: any }) { // allo
 	self.vocab.chords = spec
 }
 
+local function Trim(s: string): string {
+	return (string.match(s, "^%s*(.-)%s*$") :: string)
+}
+
+local function globList(patterns: string | { string }): { string } {
+	let list: { string } = {}
+	if (type(patterns) == "string") {
+		list = { patterns :: string }
+	} else {
+		list = patterns :: { string }
+	}
+	const out: { string } = {}
+	for (_, pattern in ipairs(list)) {
+		for (_, file in ipairs(fs.glob(pattern))) {
+			table.insert(out, file)
+		}
+	}
+	return out
+}
+
+function ProjectMethods.cpp(self: Project, spec: CppSpec) {
+	self:producer("cpp", function(): { Entry } {
+		const out: { Entry } = {}
+		for (_, file in ipairs(globList(spec.headers))) {
+			const entries, warnings = native.scanCpp(fs.read(file), {
+				source = file, plugin = spec.plugin || self.name, plain = spec.plain == true,
+				skip = spec.skip || { "detail" }, documentedOnly = spec.documentedOnly == true,
+			})
+			for (_, e in ipairs(entries)) {
+				table.insert(out, e)
+			}
+			for (_, w in ipairs(warnings)) {
+				table.insert(self.warnings, `{file}:{w.line}: {w.message}`)
+			}
+		}
+		return out
+	})
+}
+
+local function scriptProducer(self: Project, kind: string, spec: ScriptSpec, read: (string, { [string]: any }) -> { Entry }) { // allow-any: the native options
+	self:producer(kind, function(): { Entry } {
+		const out: { Entry } = {}
+		for (_, file in ipairs(globList(spec.files))) {
+			const options: { [string]: any } = { // allow-any: the native options
+				source = file, plugin = spec.plugin || self.name, plain = spec.plain == true,
+				module = if (spec.name != nil) (spec.name :: (string) -> string)(file) else nil,
+				hooks = spec.hooks, attributes = spec.attributes,
+			}
+			for (_, e in ipairs(read(fs.read(file), options))) {
+				table.insert(out, e)
+			}
+		}
+		return out
+	})
+}
+
+function ProjectMethods.cluau(self: Project, spec: ScriptSpec) {
+	scriptProducer(self, "cluau", spec, native.classEntries)
+}
+
+function ProjectMethods.modules(self: Project, spec: ScriptSpec) {
+	scriptProducer(self, "modules", spec, native.moduleEntries)
+}
+
+function ProjectMethods.declarations(self: Project, spec: ScriptSpec) {
+	scriptProducer(self, "declarations", spec, native.declarationEntries)
+}
+
+function ProjectMethods.commands(self: Project, spec: CommandsSpec) {
+	self:producer("commands", function(): { Entry } {
+		const process = require("@std/process")
+		const out: { Entry } = {}
+		const skip: { [string]: boolean } = {}
+		for (_, name in ipairs(spec.skip || {})) {
+			skip[name] = true
+		}
+		const run = function(args: { string }): string {
+			const argv: { string } = table.clone(spec.tool)
+			for (_, a in ipairs(args)) {
+				table.insert(argv, a)
+			}
+			return process.run(argv, { stderr = "merge" }).output
+		}
+		const toolName = string.match(spec.tool[1], "([^/]+)$") || spec.tool[1]
+		const commandPattern = spec.command || "^  (%w[%w%-]*)()  +(%S.*)$"
+		const optionsPattern = spec.options || "^(%w[%w%-]*) options:$"
+		const optionPattern = spec.option || "^  +(%-[^ ].-)  +(%S.*)$"
+		const plugin = spec.plugin || self.name
+		const seen: { [string]: boolean } = {}
+		const addOption = function(command: string, flags: string, brief: string) {
+			const long = string.match(flags, "(%-%-[%w%-]+)") || string.match(flags, "(%-[%w])")
+			const full = `{toolName} {command}`
+			if (long == nil || seen[`{full}.{long}`]) {
+				return
+			}
+			seen[`{full}.{long}`] = true
+			table.insert(out, {
+				id = `option:{full}.{long}`, kind = "option", name = `{full}.{long}`,
+				brief = native.firstSentence(brief), signature = Trim(flags), plugin = plugin,
+			})
+		}
+		const readOptions = function(text: string, defaultCommand: string?) {
+			let current = defaultCommand
+			for (line in string.gmatch(text .. "\n", "([^\n]*)\n")) {
+				const header = string.match(line, optionsPattern)
+				if (header != nil) {
+					current = header
+				} else if (current != nil) {
+					const flags, brief = string.match(line, optionPattern)
+					if (flags != nil) {
+						addOption(current :: string, flags :: string, brief :: string)
+					}
+				}
+			}
+		}
+		const help = run(spec.help || { "help" })
+		const lines: { string } = {}
+		for (line in string.gmatch(help .. "\n", "([^\n]*)\n")) {
+			table.insert(lines, line)
+		}
+		for (i, line in ipairs(lines)) {
+			let name, args, brief = string.match(line, commandPattern)
+			if (name == nil && spec.commandWrapped != nil) {
+				name, args = string.match(line, spec.commandWrapped :: string)
+				brief = if (name != nil && lines[i + 1] != nil) Trim(lines[i + 1]) else nil
+			}
+			if (name != nil && brief != nil && !skip[name :: string] && !seen[name :: string]) {
+				seen[name :: string] = true
+				const full = `{toolName} {name}`
+				const usage = Trim(`{full} {if (type(args) == "string") Trim(args) else ""}`)
+				table.insert(out, {
+					id = `command:{full}`, kind = "command", name = full, brief = native.firstSentence(brief :: string),
+					signature = usage, plugin = plugin,
+				})
+				if (spec.commandHelp != nil) {
+					readOptions(run((spec.commandHelp :: (string) -> { string })(name :: string)), name :: string)
+				}
+			}
+		}
+		readOptions(help, nil)
+		return out
+	})
+}
+
 const M = {}
 
 // Lantern's general vocabulary, as a project starts from it.
@@ -242,6 +434,7 @@ function M.project(name: string, options: Options?): Project {
 		coverageSpec = nil,
 		files = {},
 		vocab = M.generalVocabulary(),
+		warnings = {},
 	}
 	setmetatable(p, { __index = ProjectMethods })
 	const project = (p :: any) :: Project // allow-any: the methods arrive through the metatable
@@ -252,6 +445,13 @@ function M.project(name: string, options: Options?): Project {
 // A value given on the command line (`--set name=value`), else `default`.
 function M.var(name: string, default: string): string {
 	return state.vars[name] || default
+}
+
+// The first `major.minor.patch` in a file (a version header, a CHANGELOG):
+// a project's version from where it is kept.
+function M.versionFrom(file: string): string {
+	const text = fs.read(file)
+	return string.match(text, "(%d+%.%d+%.%d+)") || ""
 }
 
 // The comment reader, for a producer of its own.

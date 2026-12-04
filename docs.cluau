@@ -1,0 +1,40 @@
+// Lantern's own documentation, built with Lantern:
+//
+//     lantern check                 the gate (CI runs it)
+//     lantern render --serve        the site, at http://127.0.0.1:8040/
+//
+// The manual is docs/manual/; the reference comes from the C++ headers
+// (core/, code/, cpp/), the tool's modules (std/) and `lantern help`.
+
+const lantern = require("@lantern/project")
+
+const project = lantern.project("lantern", {
+	title = "Lantern",
+	version = lantern.versionFrom("core/include/lantern/Version.h"),
+	intro = "Lantern reads the docs a project writes where it writes them - comment blocks above its declarations, Markdown pages beside its code - into one database, checks it, and renders it as a static site or in an application's own help panel.",
+})
+
+project:sections({
+	{ id = "guide", title = "Guide" },
+	{ id = "reference", title = "Reference" },
+})
+project:pages("docs/manual/**/*.md")
+
+project:cpp({ headers = { "core/include/lantern/*.h", "code/include/lantern/*.h", "cpp/include/lantern/*.h" }, plain = true })
+project:modules({
+	files = "std/*.cluau",
+	plain = true,
+	name = function(path: string): string {
+		return "@lantern/" .. (string.match(path, "([^/]+)%.cluau$") :: string)
+	},
+})
+project:commands({
+	tool = { lantern.var("lantern", "lantern") },
+	commandHelp = function(command: string): { string } {
+		return { command, "--help" }
+	},
+	options = "^usage: lantern (%w[%w%-]*)",
+	skip = { "version" },
+})
+
+project:coverage({ baseline = "docs/coverage.baseline.txt" })

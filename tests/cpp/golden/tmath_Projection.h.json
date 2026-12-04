@@ -1,0 +1,64 @@
+{
+ "schema": 2,
+ "entries": [
+  {
+   "id": "function:tmath::Perspective",
+   "kind": "function",
+   "name": "tmath::Perspective",
+   "brief": "A perspective projection: vertical field of view (radians), aspect = width / height.",
+   "body": "Near -> depth 0, far -> depth 1.",
+   "signature": "glm::mat4 Perspective(float fovYRadians, float aspect, float nearPlane, float farPlane)",
+   "source": "tests/cpp/headers/tmath_Projection.h:29",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:tmath::Orthographic",
+   "kind": "function",
+   "name": "tmath::Orthographic",
+   "brief": "An orthographic projection of the view-space box [left, right] x [bottom, top] x [-near, -far].",
+   "body": "Near -> depth 0, far -> depth 1; the\ndepth is linear in z.",
+   "signature": "glm::mat4 Orthographic(float left, float right, float bottom, float top, float nearPlane, float farPlane)",
+   "source": "tests/cpp/headers/tmath_Projection.h:37",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:tmath::LookAt",
+   "kind": "function",
+   "name": "tmath::LookAt",
+   "brief": "The view matrix of a camera at eye looking at target (right-handed: the camera looks down its -Z).",
+   "body": "Independent of the depth convention.",
+   "signature": "glm::mat4 LookAt(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up)",
+   "source": "tests/cpp/headers/tmath_Projection.h:44",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:tmath::PerspectiveReverseZ",
+   "kind": "function",
+   "name": "tmath::PerspectiveReverseZ",
+   "brief": "The reverse-Z perspective: near -> depth 1, far -> depth 0 (the depth precision of a float buffer then spreads evenly in log distance).",
+   "body": "The\nx/y terms are Perspective's; only the depth row differs.",
+   "signature": "glm::mat4 PerspectiveReverseZ(float fovYRadians, float aspect, float nearPlane, float farPlane)",
+   "source": "tests/cpp/headers/tmath_Projection.h:52",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:tmath::PerspectiveReverseZInfinite",
+   "kind": "function",
+   "name": "tmath::PerspectiveReverseZInfinite",
+   "brief": "The reverse-Z perspective with the far plane at infinity: near -> 1, depth -> 0 as the distance grows without bound (d = near / z).",
+   "signature": "glm::mat4 PerspectiveReverseZInfinite(float fovYRadians, float aspect, float nearPlane)",
+   "source": "tests/cpp/headers/tmath_Projection.h:62",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:tmath::LinearizeDepth",
+   "kind": "function",
+   "name": "tmath::LinearizeDepth",
+   "brief": "The view depth (positive distance along -Z) of a stored depth d from Perspective(.., near, far): the inverse n f / (f - d (f - n)).",
+   "body": "d = 0\ngives near, d = 1 gives far. The shaders' ClusterLinearizeDepth and\ndebug_depth.frag's LinearizeDepth are this formula in GLSL.",
+   "signature": "constexpr float LinearizeDepth(float depth, float nearPlane, float farPlane)",
+   "source": "tests/cpp/headers/tmath_Projection.h:74",
+   "plugin": "golden"
+  }
+ ]
+}

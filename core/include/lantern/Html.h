@@ -90,7 +90,7 @@ namespace lantern::html {
 		// `current` is marked.
 		std::string Sidebar(const std::vector<doc::Section>& sections, std::string_view current) const;
 
-		// "<page>: the link [[id]] names no doc entry", one per dead link
+		// `<page>: the link [[id]] names no doc entry`, one per dead link
 		// (and one per unknown anchor, unsafe url or parser diagnostic), in
 		// the order found (repeats included).
 		const std::vector<std::string>& Errors() const { return m_Errors; }

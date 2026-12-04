@@ -1,0 +1,469 @@
+{
+ "schema": 2,
+ "entries": [
+  {
+   "id": "type:hamr::test::timeout",
+   "kind": "type",
+   "name": "hamr::test::timeout",
+   "brief": "The seconds a case may take before hamr ends it (0: the suite's default).",
+   "signature": "struct timeout",
+   "source": "tests/cpp/headers/hamr_test.h:64",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::timeout.Seconds",
+   "kind": "member",
+   "name": "hamr::test::timeout.Seconds",
+   "signature": "double Seconds",
+   "type": "double",
+   "source": "tests/cpp/headers/hamr_test.h:65",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::timeout.timeout",
+   "kind": "method",
+   "name": "hamr::test::timeout.timeout",
+   "signature": "timeout(double seconds)",
+   "source": "tests/cpp/headers/hamr_test.h:66",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::skip",
+   "kind": "type",
+   "name": "hamr::test::skip",
+   "brief": "A case that is listed but not run (unless `--no-skip`).",
+   "signature": "struct skip",
+   "source": "tests/cpp/headers/hamr_test.h:70",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::skip.Value",
+   "kind": "member",
+   "name": "hamr::test::skip.Value",
+   "signature": "bool Value",
+   "type": "bool",
+   "source": "tests/cpp/headers/hamr_test.h:71",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::skip.skip",
+   "kind": "method",
+   "name": "hamr::test::skip.skip",
+   "signature": "skip(bool value = true)",
+   "source": "tests/cpp/headers/hamr_test.h:72",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::tags",
+   "kind": "type",
+   "name": "hamr::test::tags",
+   "brief": "Words a suite can select cases by (comma separated).",
+   "signature": "struct tags",
+   "source": "tests/cpp/headers/hamr_test.h:76",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::tags.Value",
+   "kind": "member",
+   "name": "hamr::test::tags.Value",
+   "signature": "std::string Value",
+   "type": "std::string",
+   "source": "tests/cpp/headers/hamr_test.h:77",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::tags.tags",
+   "kind": "method",
+   "name": "hamr::test::tags.tags",
+   "signature": "tags(std::string value)",
+   "source": "tests/cpp/headers/hamr_test.h:78",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::CaseSpec",
+   "kind": "type",
+   "name": "hamr::test::CaseSpec",
+   "signature": "struct CaseSpec",
+   "source": "tests/cpp/headers/hamr_test.h:81",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::CaseSpec.Name",
+   "kind": "member",
+   "name": "hamr::test::CaseSpec.Name",
+   "signature": "std::string Name",
+   "type": "std::string",
+   "source": "tests/cpp/headers/hamr_test.h:82",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::CaseSpec.Timeout",
+   "kind": "member",
+   "name": "hamr::test::CaseSpec.Timeout",
+   "signature": "double Timeout = 0",
+   "type": "double",
+   "default": "0",
+   "source": "tests/cpp/headers/hamr_test.h:83",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::CaseSpec.Skip",
+   "kind": "member",
+   "name": "hamr::test::CaseSpec.Skip",
+   "signature": "bool Skip = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/hamr_test.h:84",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::CaseSpec.Tags",
+   "kind": "member",
+   "name": "hamr::test::CaseSpec.Tags",
+   "signature": "std::string Tags",
+   "type": "std::string",
+   "source": "tests/cpp/headers/hamr_test.h:85",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::CaseSpec.CaseSpec",
+   "kind": "method",
+   "name": "hamr::test::CaseSpec.CaseSpec",
+   "signature": "CaseSpec(const char* name)\nCaseSpec(std::string name)",
+   "source": "tests/cpp/headers/hamr_test.h:86",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator*",
+   "kind": "function",
+   "name": "hamr::test::operator*",
+   "signature": "CaseSpec operator*(CaseSpec spec, const timeout& t)\nCaseSpec operator*(CaseSpec spec, const skip& s)\nCaseSpec operator*(CaseSpec spec, const tags& t)\nCaseSpec operator*(const char* name, const timeout& t)\nCaseSpec operator*(const char* name, const skip& s)\nCaseSpec operator*(const char* name, const tags& t)",
+   "source": "tests/cpp/headers/hamr_test.h:90",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::Approx",
+   "kind": "type",
+   "name": "hamr::test::Approx",
+   "brief": "Equality within a tolerance: |a - b| < epsilon * (scale + max(|a|, |b|)).",
+   "signature": "class Approx",
+   "source": "tests/cpp/headers/hamr_test.h:100",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.Approx",
+   "kind": "method",
+   "name": "hamr::test::Approx.Approx",
+   "signature": "Approx(double value)",
+   "source": "tests/cpp/headers/hamr_test.h:102",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.operator()",
+   "kind": "method",
+   "name": "hamr::test::Approx.operator()",
+   "signature": "Approx operator()(double value) const",
+   "source": "tests/cpp/headers/hamr_test.h:103",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.epsilon",
+   "kind": "method",
+   "name": "hamr::test::Approx.epsilon",
+   "signature": "Approx& epsilon(double e)",
+   "source": "tests/cpp/headers/hamr_test.h:109",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.scale",
+   "kind": "method",
+   "name": "hamr::test::Approx.scale",
+   "signature": "Approx& scale(double s)",
+   "source": "tests/cpp/headers/hamr_test.h:110",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.Equals",
+   "kind": "method",
+   "name": "hamr::test::Approx.Equals",
+   "signature": "bool Equals(double other) const",
+   "source": "tests/cpp/headers/hamr_test.h:111",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hamr::test::Approx.Value",
+   "kind": "method",
+   "name": "hamr::test::Approx.Value",
+   "signature": "double Value() const",
+   "source": "tests/cpp/headers/hamr_test.h:114",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator==",
+   "kind": "function",
+   "name": "hamr::test::operator==",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const T& lhs, const Approx& rhs){ return rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator==(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:123",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator!=",
+   "kind": "function",
+   "name": "hamr::test::operator!=",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const T& lhs, const Approx& rhs){ return !rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator!=(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:127",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator<=",
+   "kind": "function",
+   "name": "hamr::test::operator<=",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const T& lhs, const Approx& rhs){ return static_cast<double>(lhs) < rhs.Value() || rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<=(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:131",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator>=",
+   "kind": "function",
+   "name": "hamr::test::operator>=",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const T& lhs, const Approx& rhs){ return static_cast<double>(lhs) > rhs.Value() || rhs.Equals(static_cast<double>(lhs)); } template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>=(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:135",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator<",
+   "kind": "function",
+   "name": "hamr::test::operator<",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator<(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:139",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::operator>",
+   "kind": "function",
+   "name": "hamr::test::operator>",
+   "signature": "template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>(const T& lhs, const Approx& rhs)\ntemplate <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>> bool operator>(const Approx& lhs, const T& rhs)",
+   "source": "tests/cpp/headers/hamr_test.h:143",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::ToString",
+   "kind": "function",
+   "name": "hamr::test::ToString",
+   "brief": "How a value reads in a failure (\"{?}\" when it has no operator<<).",
+   "signature": "template <class T> std::string ToString(const T& value)",
+   "source": "tests/cpp/headers/hamr_test.h:167",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::CaseFn",
+   "kind": "type",
+   "name": "hamr::test::CaseFn",
+   "signature": "using CaseFn = void (*)()",
+   "type": "void (*)()",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/hamr_test.h:216",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hamr::test::Case",
+   "kind": "type",
+   "name": "hamr::test::Case",
+   "signature": "struct Case",
+   "source": "tests/cpp/headers/hamr_test.h:218",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Name",
+   "kind": "member",
+   "name": "hamr::test::Case.Name",
+   "signature": "std::string Name",
+   "type": "std::string",
+   "source": "tests/cpp/headers/hamr_test.h:219",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.File",
+   "kind": "member",
+   "name": "hamr::test::Case.File",
+   "signature": "const char* File",
+   "type": "const char*",
+   "source": "tests/cpp/headers/hamr_test.h:220",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Line",
+   "kind": "member",
+   "name": "hamr::test::Case.Line",
+   "signature": "int Line",
+   "type": "int",
+   "source": "tests/cpp/headers/hamr_test.h:221",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Timeout",
+   "kind": "member",
+   "name": "hamr::test::Case.Timeout",
+   "signature": "double Timeout",
+   "type": "double",
+   "source": "tests/cpp/headers/hamr_test.h:222",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Skip",
+   "kind": "member",
+   "name": "hamr::test::Case.Skip",
+   "signature": "bool Skip",
+   "type": "bool",
+   "source": "tests/cpp/headers/hamr_test.h:223",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Tags",
+   "kind": "member",
+   "name": "hamr::test::Case.Tags",
+   "signature": "std::string Tags",
+   "type": "std::string",
+   "source": "tests/cpp/headers/hamr_test.h:224",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hamr::test::Case.Fn",
+   "kind": "member",
+   "name": "hamr::test::Case.Fn",
+   "signature": "CaseFn Fn",
+   "type": "CaseFn",
+   "source": "tests/cpp/headers/hamr_test.h:225",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::Cases",
+   "kind": "function",
+   "name": "hamr::test::Cases",
+   "brief": "The cases, in registration order (the order of their files' inclusion).",
+   "signature": "const std::vector<Case>& Cases()",
+   "source": "tests/cpp/headers/hamr_test.h:619",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:hamr::test::kUsage",
+   "kind": "constant",
+   "name": "hamr::test::kUsage",
+   "signature": "inline constexpr const char kUsage[] = \"usage: <test binary> [options]\\n\" \" --case <glob> run only the cases whose name matches (repeatable)\\n\" \" --exclude <glob> run none of the cases whose name matches (repeatable)\\n\" \" --list print the cases' names\\n\" \" --no-skip also run the cases marked skip\\n\" \" --list-json <file> write the cases as JSON lines (hamr's discovery)\\n\" \" --run <file> run the cases named in the file, one per line (hamr's batches)\\n\" \" --events <file> write what each case did as JSON lines\\n\" \" --quiet no console output but the summary\\n\"",
+   "type": "const char[]",
+   "default": "\"usage: <test binary> [options]\\n\" \" --case <glob> run only the cases whose name matches (repeatable)\\n\" \" --exclude <glob> run none of the cases whose name matches (repeatable)\\n\" \" --list print the cases' names\\n\" \" --no-skip also run the cases marked skip\\n\" \" --list-json <file> write the cases as JSON lines (hamr's discovery)\\n\" \" --run <file> run the cases named in the file, one per line (hamr's batches)\\n\" \" --events <file> write what each case did as JSON lines\\n\" \" --quiet no console output but the summary\\n\"",
+   "source": "tests/cpp/headers/hamr_test.h:621",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hamr::test::Run",
+   "kind": "function",
+   "name": "hamr::test::Run",
+   "brief": "Runs the binary's cases as the arguments say; the process's exit code: 0 when every case run passed, 1 when one failed, 2 for a usage error.",
+   "body": "Arguments it does not know are an error, so a custom main takes its own\nout first.",
+   "signature": "int Run(int argc, char** argv)",
+   "source": "tests/cpp/headers/hamr_test.h:636",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:TEST_CASE",
+   "kind": "macro",
+   "name": "TEST_CASE",
+   "brief": "A test case: TEST_CASE(\"name\") or TEST_CASE(\"name\" * hamr::test::timeout(5) * hamr::test::skip()).",
+   "signature": "TEST_CASE(spec)",
+   "source": "tests/cpp/headers/hamr_test.h:789",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:SUBCASE",
+   "kind": "macro",
+   "name": "SUBCASE",
+   "brief": "A part of a case run on its own: the case runs once per leaf subcase.",
+   "signature": "SUBCASE(name)",
+   "source": "tests/cpp/headers/hamr_test.h:792",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:CHECK_THROWS_AS",
+   "kind": "macro",
+   "name": "CHECK_THROWS_AS",
+   "brief": "Throws an exception of `type` (another exception is a failure too).",
+   "signature": "CHECK_THROWS_AS(expr, ...)",
+   "flags": [
+    "#if HAMR_TEST_EXCEPTIONS"
+   ],
+   "source": "tests/cpp/headers/hamr_test.h:879",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:REQUIRE_THROWS_AS",
+   "kind": "macro",
+   "name": "REQUIRE_THROWS_AS",
+   "brief": "Throws an exception of `type` (another exception is a failure too).",
+   "signature": "REQUIRE_THROWS_AS(expr, ...)",
+   "flags": [
+    "#if HAMR_TEST_EXCEPTIONS"
+   ],
+   "source": "tests/cpp/headers/hamr_test.h:882",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:INFO",
+   "kind": "macro",
+   "name": "INFO",
+   "brief": "Context printed with a failure later in the same scope.",
+   "signature": "INFO(msg)",
+   "source": "tests/cpp/headers/hamr_test.h:888",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:CAPTURE",
+   "kind": "macro",
+   "name": "CAPTURE",
+   "brief": "Context printed with a failure later in the same scope.",
+   "signature": "CAPTURE(x)",
+   "source": "tests/cpp/headers/hamr_test.h:892",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:MESSAGE",
+   "kind": "macro",
+   "name": "MESSAGE",
+   "brief": "A message recorded with the case, not a failure.",
+   "signature": "MESSAGE(msg)",
+   "source": "tests/cpp/headers/hamr_test.h:895",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:FAIL",
+   "kind": "macro",
+   "name": "FAIL",
+   "brief": "A failure that ends the case, and one that does not.",
+   "signature": "FAIL(msg)",
+   "source": "tests/cpp/headers/hamr_test.h:897",
+   "plugin": "golden"
+  },
+  {
+   "id": "macro:FAIL_CHECK",
+   "kind": "macro",
+   "name": "FAIL_CHECK",
+   "brief": "A failure that ends the case, and one that does not.",
+   "signature": "FAIL_CHECK(msg)",
+   "source": "tests/cpp/headers/hamr_test.h:902",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:main",
+   "kind": "function",
+   "name": "main",
+   "signature": "int main(int argc, char** argv)",
+   "flags": [
+    "#if defined(HAMR_TEST_MAIN)"
+   ],
+   "source": "tests/cpp/headers/hamr_test.h:905",
+   "plugin": "golden"
+  }
+ ]
+}

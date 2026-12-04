@@ -15,7 +15,7 @@ plugin "lantern_tool" {
 module "tool" {
     sources = glob("../../tool/src/*.cpp"),
     private_includes = { "../../tool/src" },
-    deps = { private = { "lantern/core", "lantern/code", "cluau_runtime/runtime", "luau/luau_vm" } },
+    deps = { private = { "lantern/core", "lantern/code", "lantern/cpp", "cluau_runtime/runtime", "luau/luau_vm" } },
     embed = {
         { name = "lantern_std", files = glob("../../std/*.cluau") },
         { name = "lantern_site", files = glob("../../site/*") },

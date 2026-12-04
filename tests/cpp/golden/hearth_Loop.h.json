@@ -1,0 +1,490 @@
+{
+ "schema": 2,
+ "entries": [
+  {
+   "id": "enum:hearth::Phase",
+   "kind": "enum",
+   "name": "hearth::Phase",
+   "signature": "enum class Phase : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/hearth_Loop.h:31",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.BeginFrame",
+   "kind": "enumerator",
+   "name": "hearth::Phase.BeginFrame",
+   "brief": "per-frame bookkeeping before anything reads input",
+   "source": "tests/cpp/headers/hearth_Loop.h:33",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Pump",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Pump",
+   "brief": "the window system's events",
+   "source": "tests/cpp/headers/hearth_Loop.h:34",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Events",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Events",
+   "brief": "the program's event dispatch",
+   "source": "tests/cpp/headers/hearth_Loop.h:35",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Input",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Input",
+   "brief": "input devices sampled (after the events are dispatched)",
+   "source": "tests/cpp/headers/hearth_Loop.h:36",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Update",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Update",
+   "brief": "the per-frame update",
+   "source": "tests/cpp/headers/hearth_Loop.h:37",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Fixed",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Fixed",
+   "brief": "once per fixed step",
+   "source": "tests/cpp/headers/hearth_Loop.h:38",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Simulate",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Simulate",
+   "brief": "simulation driven by the frame's delta",
+   "source": "tests/cpp/headers/hearth_Loop.h:39",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.Present",
+   "kind": "enumerator",
+   "name": "hearth::Phase.Present",
+   "brief": "the windows' frames",
+   "source": "tests/cpp/headers/hearth_Loop.h:40",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:hearth::Phase.EndFrame",
+   "kind": "enumerator",
+   "name": "hearth::Phase.EndFrame",
+   "brief": "per-frame bookkeeping after the present",
+   "source": "tests/cpp/headers/hearth_Loop.h:41",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:hearth::kPhaseCount",
+   "kind": "constant",
+   "name": "hearth::kPhaseCount",
+   "signature": "inline constexpr uint32_t kPhaseCount = 9",
+   "type": "uint32_t",
+   "default": "9",
+   "source": "tests/cpp/headers/hearth_Loop.h:44",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:hearth::PhaseName",
+   "kind": "function",
+   "name": "hearth::PhaseName",
+   "signature": "const char* PhaseName(Phase phase)",
+   "source": "tests/cpp/headers/hearth_Loop.h:46",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::Frame",
+   "kind": "type",
+   "name": "hearth::Frame",
+   "brief": "The frame a client runs in.",
+   "signature": "struct Frame",
+   "source": "tests/cpp/headers/hearth_Loop.h:49",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::Frame.Index",
+   "kind": "member",
+   "name": "hearth::Frame.Index",
+   "brief": "frames begun, this one included (the first is 1)",
+   "signature": "uint64_t Index = 0",
+   "type": "uint64_t",
+   "default": "0",
+   "source": "tests/cpp/headers/hearth_Loop.h:51",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::Frame.Time",
+   "kind": "member",
+   "name": "hearth::Frame.Time",
+   "brief": "the clock at the frame's start, in seconds",
+   "signature": "double Time = 0.0",
+   "type": "double",
+   "default": "0.0",
+   "source": "tests/cpp/headers/hearth_Loop.h:52",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::Frame.Delta",
+   "kind": "member",
+   "name": "hearth::Frame.Delta",
+   "brief": "seconds since the previous frame's start (or the pinned delta)",
+   "signature": "double Delta = 0.0",
+   "type": "double",
+   "default": "0.0",
+   "source": "tests/cpp/headers/hearth_Loop.h:53",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::Frame.Paused",
+   "kind": "member",
+   "name": "hearth::Frame.Paused",
+   "brief": "a paused frame (RunPaused)",
+   "signature": "bool Paused = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/hearth_Loop.h:54",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::FixedStep",
+   "kind": "type",
+   "name": "hearth::FixedStep",
+   "brief": "The fixed step a Fixed client runs in.",
+   "signature": "struct FixedStep",
+   "source": "tests/cpp/headers/hearth_Loop.h:58",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::FixedStep.Tick",
+   "kind": "member",
+   "name": "hearth::FixedStep.Tick",
+   "brief": "fixed steps before this one, since the loop began",
+   "signature": "uint64_t Tick = 0",
+   "type": "uint64_t",
+   "default": "0",
+   "source": "tests/cpp/headers/hearth_Loop.h:60",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::FixedStep.Step",
+   "kind": "member",
+   "name": "hearth::FixedStep.Step",
+   "brief": "the step's length, in seconds",
+   "signature": "double Step = 0.0",
+   "type": "double",
+   "default": "0.0",
+   "source": "tests/cpp/headers/hearth_Loop.h:61",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::FixedStep.Accumulator",
+   "kind": "member",
+   "name": "hearth::FixedStep.Accumulator",
+   "brief": "the time still to step, this step included",
+   "signature": "double Accumulator = 0.0",
+   "type": "double",
+   "default": "0.0",
+   "source": "tests/cpp/headers/hearth_Loop.h:62",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::FixedStep.StepInFrame",
+   "kind": "member",
+   "name": "hearth::FixedStep.StepInFrame",
+   "brief": "0 for the frame's first step",
+   "signature": "uint32_t StepInFrame = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/hearth_Loop.h:63",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::ClientOptions",
+   "kind": "type",
+   "name": "hearth::ClientOptions",
+   "signature": "struct ClientOptions",
+   "source": "tests/cpp/headers/hearth_Loop.h:66",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::ClientOptions.RunsPaused",
+   "kind": "member",
+   "name": "hearth::ClientOptions.RunsPaused",
+   "brief": "also runs in paused frames (never for Fixed)",
+   "signature": "bool RunsPaused = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/hearth_Loop.h:68",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:hearth::ClientOptions.Zone",
+   "kind": "member",
+   "name": "hearth::ClientOptions.Zone",
+   "brief": "a profiler zone named by the client around each call",
+   "signature": "bool Zone = true",
+   "type": "bool",
+   "default": "true",
+   "source": "tests/cpp/headers/hearth_Loop.h:69",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::ClientId",
+   "kind": "type",
+   "name": "hearth::ClientId",
+   "brief": "0 = refused",
+   "signature": "using ClientId = uint32_t",
+   "type": "uint32_t",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/hearth_Loop.h:72",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::Loop",
+   "kind": "type",
+   "name": "hearth::Loop",
+   "signature": "class Loop",
+   "source": "tests/cpp/headers/hearth_Loop.h:74",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::Loop::FrameFn",
+   "kind": "type",
+   "name": "hearth::Loop::FrameFn",
+   "signature": "using FrameFn = std::function<void(const Frame&)>",
+   "type": "std::function<void(const Frame&)>",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/hearth_Loop.h:77",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:hearth::Loop::FixedFn",
+   "kind": "type",
+   "name": "hearth::Loop::FixedFn",
+   "signature": "using FixedFn = std::function<void(const Frame&, const FixedStep&)>",
+   "type": "std::function<void(const Frame&, const FixedStep&)>",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/hearth_Loop.h:78",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Loop",
+   "kind": "method",
+   "name": "hearth::Loop.Loop",
+   "signature": "Loop()",
+   "source": "tests/cpp/headers/hearth_Loop.h:80",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Add",
+   "kind": "method",
+   "name": "hearth::Loop.Add",
+   "brief": "Registers a client; refused (0, with an error logged) inside a frame, for Phase::Fixed (AddFixed is its form), for an order key another client of the phase holds, or for a name another client holds.",
+   "signature": "ClientId Add(Phase phase, int order, std::string name, FrameFn fn, ClientOptions options = {})",
+   "source": "tests/cpp/headers/hearth_Loop.h:88",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.AddFixed",
+   "kind": "method",
+   "name": "hearth::Loop.AddFixed",
+   "signature": "ClientId AddFixed(int order, std::string name, FixedFn fn, ClientOptions options = {})",
+   "source": "tests/cpp/headers/hearth_Loop.h:89",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Remove",
+   "kind": "method",
+   "name": "hearth::Loop.Remove",
+   "brief": "Refused inside a frame.",
+   "signature": "bool Remove(ClientId id)",
+   "source": "tests/cpp/headers/hearth_Loop.h:91",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetClock",
+   "kind": "method",
+   "name": "hearth::Loop.SetClock",
+   "brief": "The clock in seconds, monotonic (default: std::chrono::steady_clock).",
+   "signature": "void SetClock(std::function<double()> clock)",
+   "source": "tests/cpp/headers/hearth_Loop.h:94",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetSleep",
+   "kind": "method",
+   "name": "hearth::Loop.SetSleep",
+   "brief": "How the frame cap waits (default: std::this_thread::sleep_for).",
+   "signature": "void SetSleep(std::function<void(double seconds)> sleep)",
+   "source": "tests/cpp/headers/hearth_Loop.h:96",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetFixedStep",
+   "kind": "method",
+   "name": "hearth::Loop.SetFixedStep",
+   "brief": "The fixed step and the most steps a frame runs; time beyond them is dropped, so a long frame does not spiral.",
+   "body": "A step of 0 runs no\nfixed steps.",
+   "signature": "void SetFixedStep(double seconds, uint32_t maxStepsPerFrame)",
+   "source": "tests/cpp/headers/hearth_Loop.h:100",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetFixedDelta",
+   "kind": "method",
+   "name": "hearth::Loop.SetFixedDelta",
+   "brief": "Every frame's delta pinned (a deterministic run); 0 = measured.",
+   "signature": "void SetFixedDelta(double seconds)",
+   "source": "tests/cpp/headers/hearth_Loop.h:102",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetFrameCap",
+   "kind": "method",
+   "name": "hearth::Loop.SetFrameCap",
+   "brief": "The shortest frame: the loop sleeps off what a frame leaves of it, measured from the frame's start (0 = uncapped).",
+   "body": "Paused frames use\ntheir own (default 1/60 s).",
+   "signature": "void SetFrameCap(double seconds)",
+   "source": "tests/cpp/headers/hearth_Loop.h:106",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.SetPausedFrameCap",
+   "kind": "method",
+   "name": "hearth::Loop.SetPausedFrameCap",
+   "signature": "void SetPausedFrameCap(double seconds)",
+   "source": "tests/cpp/headers/hearth_Loop.h:107",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Run",
+   "kind": "method",
+   "name": "hearth::Loop.Run",
+   "brief": "Runs frames until Stop.",
+   "body": "Logs the clients' order first. Refused\n(false) while running.",
+   "signature": "bool Run()",
+   "source": "tests/cpp/headers/hearth_Loop.h:111",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.RunFrame",
+   "kind": "method",
+   "name": "hearth::Loop.RunFrame",
+   "brief": "Runs one frame, the phases Run runs, and returns whether the loop goes on (false once it is stopping; a stop before the call runs no frame).",
+   "body": "For a program whose frames are driven from outside, such\nas a browser's animation callback: the first call logs the order,\nand no call waits off the frame cap (that wait is Run's, between\nits frames). Refused (false) inside a frame or while Run runs.",
+   "signature": "bool RunFrame()",
+   "source": "tests/cpp/headers/hearth_Loop.h:118",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.RunPaused",
+   "kind": "method",
+   "name": "hearth::Loop.RunPaused",
+   "brief": "Runs paused frames until `keepPaused` returns false or the loop stops; called from a client inside a frame (or outside Run).",
+   "body": "The\nrunning frame's own delta and fixed accumulator are untouched.\nRefused (false) while already paused.",
+   "signature": "bool RunPaused(const std::function<bool()>& keepPaused)",
+   "source": "tests/cpp/headers/hearth_Loop.h:123",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Stop",
+   "kind": "method",
+   "name": "hearth::Loop.Stop",
+   "brief": "Ends the loop after the running frame (which completes, without the cap's wait).",
+   "body": "Sticky: a stop before Run runs no frame. Any\nthread.",
+   "signature": "void Stop()",
+   "source": "tests/cpp/headers/hearth_Loop.h:127",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.IsStopping",
+   "kind": "method",
+   "name": "hearth::Loop.IsStopping",
+   "signature": "bool IsStopping() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:129",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.IsRunning",
+   "kind": "method",
+   "name": "hearth::Loop.IsRunning",
+   "brief": "Run is running, or a RunFrame frame is.",
+   "signature": "bool IsRunning() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:131",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.InFrame",
+   "kind": "method",
+   "name": "hearth::Loop.InFrame",
+   "signature": "bool InFrame() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:132",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.IsPaused",
+   "kind": "method",
+   "name": "hearth::Loop.IsPaused",
+   "signature": "bool IsPaused() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:133",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.FrameIndex",
+   "kind": "method",
+   "name": "hearth::Loop.FrameIndex",
+   "signature": "uint64_t FrameIndex() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:134",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.FixedTick",
+   "kind": "method",
+   "name": "hearth::Loop.FixedTick",
+   "signature": "uint64_t FixedTick() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:135",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.LastDelta",
+   "kind": "method",
+   "name": "hearth::Loop.LastDelta",
+   "brief": "The running loop's last frame delta (paused frames leave it).",
+   "signature": "double LastDelta() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:137",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.Order",
+   "kind": "method",
+   "name": "hearth::Loop.Order",
+   "brief": "The clients in the order a frame runs them, \"<Phase> <name>\".",
+   "signature": "std::vector<std::string> Order() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:140",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:hearth::Loop.LogOrder",
+   "kind": "method",
+   "name": "hearth::Loop.LogOrder",
+   "brief": "Logs the order (LogLoop), one line per client.",
+   "signature": "void LogOrder() const",
+   "source": "tests/cpp/headers/hearth_Loop.h:142",
+   "plugin": "golden"
+  }
+ ]
+}

@@ -4,7 +4,8 @@
 //   dev-asan, dev-ubsan, dev-tsan, dev-asan-ubsan   the sanitizers they name
 //
 // The `werror` feature (`--feature werror=1`, what CI builds with) makes
-// warnings errors.
+// warnings errors; `static_runtime=1` links the C++ runtime in (the released
+// tool runs on any glibc Linux at least as new as the one it was built on).
 
 let conf = config.config
 
@@ -31,6 +32,10 @@ let link_flags: { string } =
     || (conf == "dev-ubsan" && { "-fsanitize=undefined" })
     || (conf == "dev-asan-ubsan" && { "-fsanitize=address", "-fsanitize=undefined" })
     || {}
+if (config.features.static_runtime == "1") {
+    table.insert(link_flags, "-static-libstdc++")
+    table.insert(link_flags, "-static-libgcc")
+}
 
 return {
     flags = flags,

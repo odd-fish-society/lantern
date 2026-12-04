@@ -1,8 +1,11 @@
-# A release for each version tag (vX.Y.Z): Lantern's suite built with Kiln
-# and run on Linux, then published as a GitHub release whose notes are the
-# tag's message. GitHub attaches the source archives; a program builds
-# Lantern from source (a Kiln workspace including Lantern's). An existing
-# tag is released again by running the workflow by hand with its name.
+# A release for each version tag (vX.Y.Z): Lantern's suite and tool built
+# with Kiln and run on Linux, the tool packaged (a Linux x86-64 binary, the
+# C++ runtime linked in), Lantern's own docs built (its database attached,
+# its site published to GitHub Pages under the version and as `latest`),
+# then a GitHub release whose notes are the tag's message. A program that
+# embeds the core builds it from source (a Kiln workspace including
+# Lantern's). An existing tag is released again by running the workflow by
+# hand with its name.
 name: Release
 
 on:
@@ -44,10 +47,31 @@ jobs:
           version: 0.6.0
 
       - name: Build
-        run: kiln build lantern_tests --feature werror=1 -j "$(nproc)" --progress plain
+        run: kiln build lantern_tests lantern --feature werror=1 --feature static_runtime=1 -j "$(nproc)" --progress plain
 
       - name: Suite
-        run: timeout 10m .kiln/out/linux-release/bin/lantern_tests
+        run: |
+          timeout 10m .kiln/out/linux-release/bin/lantern_tests
+          sh tests/tool/run.sh .kiln/out/linux-release/bin/lantern
+
+      - name: Package
+        run: |
+          dir="lantern-$TAG-linux-x86_64"
+          mkdir -p "$dir" dist
+          cp .kiln/out/linux-release/bin/lantern LICENSE README.md CHANGELOG.md "$dir/"
+          tar -czf "dist/$dir.tar.gz" "$dir"
+
+      # Lantern's own docs: the gate, the database (attached), the site.
+      - name: Docs
+        run: |
+          ./.kiln/out/linux-release/bin/lantern check
+          ./.kiln/out/linux-release/bin/lantern build --out "dist/lantern-$TAG.docs.json"
+          ./.kiln/out/linux-release/bin/lantern render --out site
+
+      - uses: ./.github/actions/publish-site
+        with:
+          site: site
+          version: ${{ env.TAG }}
 
       - name: Notes from the tag
         run: |
@@ -55,13 +79,23 @@ jobs:
           {
             git tag -l --format='%(contents)' "$TAG"
             echo
-            echo "Use it from Kiln (0.6 or later): check it out inside your workspace and include its"
-            echo "workspace; a rapidjson or hamr plugin you already have is used instead of its wrappers."
+            echo "The tool on Linux (x86-64):"
+            echo
+            echo '```'
+            echo "curl -fsSL https://github.com/odd-fish-society/lantern/releases/download/$TAG/lantern-$TAG-linux-x86_64.tar.gz | tar -xz"
+            echo "./lantern-$TAG-linux-x86_64/lantern version"
+            echo '```'
+            echo
+            echo "In GitHub Actions: \`uses: odd-fish-society/lantern/.github/actions/setup-lantern@$TAG\` (with \`version: ${TAG#v}\`)."
+            echo
+            echo "The core in a program, from Kiln (0.6 or later): check Lantern out inside your workspace and"
+            echo "include its workspace; a rapidjson or hamr plugin you already have is used instead of its wrappers."
             echo
             echo '```cluau'
             echo 'workspace "game" { workspaces = { { path = "libs/lantern" } } }'
             echo '```'
           } > notes.md
+          (cd dist && sha256sum * > SHA256SUMS)
 
       - name: Publish
         env:
@@ -69,7 +103,8 @@ jobs:
         run: |
           title="Lantern ${TAG#v}"
           if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --title "$title" --notes-file notes.md
           else
-            gh release create "$TAG" --title "$title" --notes-file notes.md --verify-tag
+            gh release create "$TAG" dist/* --title "$title" --notes-file notes.md --verify-tag
           fi

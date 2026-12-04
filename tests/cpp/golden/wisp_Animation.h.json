@@ -1,0 +1,118 @@
+{
+ "schema": 2,
+ "entries": [
+  {
+   "id": "enum:wisp::Easing",
+   "kind": "enum",
+   "name": "wisp::Easing",
+   "signature": "enum class Easing",
+   "source": "tests/cpp/headers/wisp_Animation.h:8",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.Linear",
+   "kind": "enumerator",
+   "name": "wisp::Easing.Linear",
+   "source": "tests/cpp/headers/wisp_Animation.h:10",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.QuadEaseIn",
+   "kind": "enumerator",
+   "name": "wisp::Easing.QuadEaseIn",
+   "source": "tests/cpp/headers/wisp_Animation.h:11",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.QuadEaseOut",
+   "kind": "enumerator",
+   "name": "wisp::Easing.QuadEaseOut",
+   "source": "tests/cpp/headers/wisp_Animation.h:12",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.QuadEaseInOut",
+   "kind": "enumerator",
+   "name": "wisp::Easing.QuadEaseInOut",
+   "source": "tests/cpp/headers/wisp_Animation.h:13",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.CubicEaseIn",
+   "kind": "enumerator",
+   "name": "wisp::Easing.CubicEaseIn",
+   "source": "tests/cpp/headers/wisp_Animation.h:14",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.CubicEaseOut",
+   "kind": "enumerator",
+   "name": "wisp::Easing.CubicEaseOut",
+   "source": "tests/cpp/headers/wisp_Animation.h:15",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:wisp::Easing.CubicEaseInOut",
+   "kind": "enumerator",
+   "name": "wisp::Easing.CubicEaseInOut",
+   "source": "tests/cpp/headers/wisp_Animation.h:16",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:wisp::ApplyEasing",
+   "kind": "function",
+   "name": "wisp::ApplyEasing",
+   "signature": "float ApplyEasing(float t, Easing e)",
+   "source": "tests/cpp/headers/wisp_Animation.h:19",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:wisp::CurveSequence",
+   "kind": "type",
+   "name": "wisp::CurveSequence",
+   "signature": "class CurveSequence",
+   "source": "tests/cpp/headers/wisp_Animation.h:47",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:wisp::CurveSequence.Play",
+   "kind": "method",
+   "name": "wisp::CurveSequence.Play",
+   "signature": "void Play(float duration, Easing easing = Easing::QuadEaseOut)",
+   "source": "tests/cpp/headers/wisp_Animation.h:50",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:wisp::CurveSequence.Reverse",
+   "kind": "method",
+   "name": "wisp::CurveSequence.Reverse",
+   "signature": "void Reverse()",
+   "source": "tests/cpp/headers/wisp_Animation.h:59",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:wisp::CurveSequence.IsPlaying",
+   "kind": "method",
+   "name": "wisp::CurveSequence.IsPlaying",
+   "signature": "bool IsPlaying() const",
+   "source": "tests/cpp/headers/wisp_Animation.h:65",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:wisp::CurveSequence.GetLerp",
+   "kind": "method",
+   "name": "wisp::CurveSequence.GetLerp",
+   "signature": "float GetLerp() const",
+   "source": "tests/cpp/headers/wisp_Animation.h:67",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:wisp::CurveSequence.Tick",
+   "kind": "method",
+   "name": "wisp::CurveSequence.Tick",
+   "signature": "void Tick(float dt)",
+   "source": "tests/cpp/headers/wisp_Animation.h:76",
+   "plugin": "golden"
+  }
+ ]
+}

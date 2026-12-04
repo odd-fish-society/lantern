@@ -44,6 +44,56 @@ const kUsage = [[usage: lantern <command> [arguments]
 Each takes --project <docs.cluau> (default ./docs.cluau) and --set name=value.
 ]]
 
+// Each command's own help (`lantern <command> --help`): its usage, then its
+// options, one per line.
+const kCommandHelp: { [string]: string } = {
+	build = [[usage: lantern build [options] [<page.md>...]
+
+  --project <file>      the project's docs.cluau (default ./docs.cluau)
+  --set <name=value>    a value the project reads with lantern.var; repeatable
+  --out <file>          the database to write (default <project>.docs.json)
+  --plugin <name>       build from the named inputs alone (a cook's form): the database's plugin
+  --fragment <file>     a docs.json fragment to merge; repeatable
+  --sections <file>     the manual's sections (a _sections.json)
+  --dep <file>          a database the links may resolve in; repeatable
+  --build <text>        the build the database records
+]],
+	check = [[usage: lantern check [options]
+
+  --project <file>      the project's docs.cluau (default ./docs.cluau)
+  --set <name=value>    a value the project reads with lantern.var; repeatable
+  --prune               drop the coverage baseline's stale rows (never adds one)
+  --init-baseline       write the coverage baseline once, from scratch
+]],
+	render = [[usage: lantern render [options] [<db.json>...]
+
+  --project <file>      the project's docs.cluau (default ./docs.cluau)
+  --set <name=value>    a value the project reads with lantern.var; repeatable
+  --out <dir>           the site's directory (default the project's site option, else ./site)
+  --serve               serve the site once it is rendered
+  --port <n>            the port --serve listens on (default 8040)
+]],
+	serve = [[usage: lantern serve [options]
+
+  --dir <dir>           the rendered site (default ./site)
+  --port <n>            the port, on 127.0.0.1 (default 8040)
+]],
+	combine = [[usage: lantern combine <db.json>...
+
+  The default project's database first; every other project's links checked
+  against the combination.
+]],
+	init = [[usage: lantern init [<name>]
+
+  Writes docs.cluau and docs/manual/intro.md (it refuses an existing docs.cluau).
+]],
+	vocabulary = [[usage: lantern vocabulary [options]
+
+  --project <file>      the project's docs.cluau (default ./docs.cluau; without one, Lantern's general kinds)
+  --set <name=value>    a value the project reads with lantern.var; repeatable
+]],
+}
+
 const M = {}
 
 const fail = function(message: string, code: number?): never {
@@ -165,6 +215,9 @@ const cmdBuild = function(list: { string }): number {
 		const project = loadProject(args, true) :: Project
 		const out = args.options.out || `{project.name}.docs.json`
 		errors = buildProject(project, out, args.multi.dep || {})
+		for (_, w in ipairs(project.warnings)) {
+			util.err(`warning: {w}`)
+		}
 		summary = `{project.name} -> {out}`
 	}
 	for (_, e in ipairs(errors)) {
@@ -315,6 +368,10 @@ function M.main() {
 	const rest: { string } = {}
 	for (i = 2, #all) {
 		table.insert(rest, all[i])
+	}
+	if (command != nil && kCommandHelp[command] != nil && (rest[1] == "--help" || rest[1] == "-h")) {
+		print(kCommandHelp[command])
+		process.exit(0)
 	}
 	let code = 0
 	if (command == "build") {

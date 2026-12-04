@@ -1,0 +1,2324 @@
+{
+ "schema": 2,
+ "entries": [
+  {
+   "id": "type:loom::TaskFn",
+   "kind": "type",
+   "name": "loom::TaskFn",
+   "signature": "using TaskFn = void (*)(void* userData)",
+   "type": "void (*)(void* userData)",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:59",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::CounterHandle",
+   "kind": "enum",
+   "name": "loom::CounterHandle",
+   "brief": "Handles are distinct types, so one kind cannot be passed where another is expected (a limiter to WaitFor, say).",
+   "body": "Each holds 32 bits, compares with ==\nand !=, and converts to and from uint32_t only with a cast.",
+   "signature": "enum class CounterHandle : uint32_t",
+   "type": "uint32_t",
+   "source": "tests/cpp/headers/loom.h:64",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::LimiterHandle",
+   "kind": "enum",
+   "name": "loom::LimiterHandle",
+   "signature": "enum class LimiterHandle : uint32_t",
+   "type": "uint32_t",
+   "source": "tests/cpp/headers/loom.h:65",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::DedicatedId",
+   "kind": "enum",
+   "name": "loom::DedicatedId",
+   "signature": "enum class DedicatedId : uint32_t",
+   "type": "uint32_t",
+   "source": "tests/cpp/headers/loom.h:66",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:loom::kInvalidDedicated",
+   "kind": "constant",
+   "name": "loom::kInvalidDedicated",
+   "signature": "inline constexpr DedicatedId kInvalidDedicated{ ~0u }",
+   "type": "DedicatedId",
+   "default": "{ ~0u }",
+   "source": "tests/cpp/headers/loom.h:68",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:loom::kInvalidCounter",
+   "kind": "constant",
+   "name": "loom::kInvalidCounter",
+   "signature": "inline constexpr CounterHandle kInvalidCounter{ ~0u }",
+   "type": "CounterHandle",
+   "default": "{ ~0u }",
+   "source": "tests/cpp/headers/loom.h:69",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:loom::kInvalidLimiter",
+   "kind": "constant",
+   "name": "loom::kInvalidLimiter",
+   "signature": "inline constexpr LimiterHandle kInvalidLimiter{ ~0u }",
+   "type": "LimiterHandle",
+   "default": "{ ~0u }",
+   "source": "tests/cpp/headers/loom.h:70",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::Affinity",
+   "kind": "enum",
+   "name": "loom::Affinity",
+   "signature": "enum class Affinity : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/loom.h:72",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Affinity.AnyWorker",
+   "kind": "enumerator",
+   "name": "loom::Affinity.AnyWorker",
+   "brief": "pool workers, helping waiters, stealing dedicated threads",
+   "source": "tests/cpp/headers/loom.h:74",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Affinity.MainThread",
+   "kind": "enumerator",
+   "name": "loom::Affinity.MainThread",
+   "brief": "ONLY the main thread (GPU submit glue, OS/Wayland calls)",
+   "source": "tests/cpp/headers/loom.h:75",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Affinity.Dedicated",
+   "kind": "enumerator",
+   "name": "loom::Affinity.Dedicated",
+   "brief": "ONLY the named dedicated thread in TaskDesc::thread",
+   "source": "tests/cpp/headers/loom.h:76",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::Priority",
+   "kind": "enum",
+   "name": "loom::Priority",
+   "brief": "Which queued work runs first.",
+   "body": "High runs before Normal, whichever thread\nqueued it; Low runs only when no other pool work is queued anywhere\n(background work). A running task is never interrupted. For MainThread\nand Dedicated tasks, High goes to the front of that thread's queue, and\nLow queues as Normal. A value outside these three asserts, and runs as\nNormal in a release build.",
+   "signature": "enum class Priority : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/loom.h:85",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Priority.High",
+   "kind": "enumerator",
+   "name": "loom::Priority.High",
+   "source": "tests/cpp/headers/loom.h:87",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Priority.Normal",
+   "kind": "enumerator",
+   "name": "loom::Priority.Normal",
+   "source": "tests/cpp/headers/loom.h:88",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Priority.Low",
+   "kind": "enumerator",
+   "name": "loom::Priority.Low",
+   "source": "tests/cpp/headers/loom.h:89",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::Help",
+   "kind": "enum",
+   "name": "loom::Help",
+   "signature": "enum class Help : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/loom.h:92",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Help.WhileWaiting",
+   "kind": "enumerator",
+   "name": "loom::Help.WhileWaiting",
+   "brief": "execute eligible tasks while the counter is nonzero",
+   "source": "tests/cpp/headers/loom.h:94",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::Help.BlockOnly",
+   "kind": "enumerator",
+   "name": "loom::Help.BlockOnly",
+   "brief": "sleep until the counter reaches zero; never reenter",
+   "source": "tests/cpp/headers/loom.h:95",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::TaskDesc",
+   "kind": "type",
+   "name": "loom::TaskDesc",
+   "signature": "struct TaskDesc",
+   "source": "tests/cpp/headers/loom.h:98",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.fn",
+   "kind": "member",
+   "name": "loom::TaskDesc.fn",
+   "signature": "TaskFn fn = nullptr",
+   "type": "TaskFn",
+   "default": "nullptr",
+   "source": "tests/cpp/headers/loom.h:100",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.userData",
+   "kind": "member",
+   "name": "loom::TaskDesc.userData",
+   "brief": "caller-owned until completion",
+   "signature": "void* userData = nullptr",
+   "type": "void*",
+   "default": "nullptr",
+   "source": "tests/cpp/headers/loom.h:101",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.affinity",
+   "kind": "member",
+   "name": "loom::TaskDesc.affinity",
+   "signature": "Affinity affinity = Affinity::AnyWorker",
+   "type": "Affinity",
+   "default": "Affinity::AnyWorker",
+   "source": "tests/cpp/headers/loom.h:102",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.thread",
+   "kind": "member",
+   "name": "loom::TaskDesc.thread",
+   "brief": "required iff Dedicated",
+   "signature": "DedicatedId thread = kInvalidDedicated",
+   "type": "DedicatedId",
+   "default": "kInvalidDedicated",
+   "source": "tests/cpp/headers/loom.h:103",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.signals",
+   "kind": "member",
+   "name": "loom::TaskDesc.signals",
+   "brief": "decremented by 1 on completion; receives the task's exception",
+   "signature": "CounterHandle signals = kInvalidCounter",
+   "type": "CounterHandle",
+   "default": "kInvalidCounter",
+   "source": "tests/cpp/headers/loom.h:104",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.waitsFor",
+   "kind": "member",
+   "name": "loom::TaskDesc.waitsFor",
+   "brief": "runnable when it hits 0",
+   "signature": "CounterHandle waitsFor = kInvalidCounter",
+   "type": "CounterHandle",
+   "default": "kInvalidCounter",
+   "source": "tests/cpp/headers/loom.h:105",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.nameId",
+   "kind": "member",
+   "name": "loom::TaskDesc.nameId",
+   "brief": "Profiler metadata, passed through to the zone hook untouched: an interned name id (0 = unnamed) and a tag of the host's choosing (the engine's window slot, say).",
+   "signature": "uint32_t nameId = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:109",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.profilerTag",
+   "kind": "member",
+   "name": "loom::TaskDesc.profilerTag",
+   "signature": "uint8_t profilerTag = 0",
+   "type": "uint8_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:110",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.waitsForAll",
+   "kind": "member",
+   "name": "loom::TaskDesc.waitsForAll",
+   "brief": "More counters to wait for: the task becomes runnable once waitsFor and every counter here have reached zero.",
+   "body": "Read only during Submit (the\narray need not outlive it); a counter may be listed more than once.",
+   "signature": "std::span<const CounterHandle> waitsForAll ={}",
+   "type": "std::span<const CounterHandle>",
+   "default": "{}",
+   "source": "tests/cpp/headers/loom.h:114",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.priority",
+   "kind": "member",
+   "name": "loom::TaskDesc.priority",
+   "signature": "Priority priority = Priority::Normal",
+   "type": "Priority",
+   "default": "Priority::Normal",
+   "source": "tests/cpp/headers/loom.h:115",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::TaskDesc.limiter",
+   "kind": "member",
+   "name": "loom::TaskDesc.limiter",
+   "brief": "Caps how many tasks of this limiter run at once (see CreateLimiter).",
+   "signature": "LimiterHandle limiter = kInvalidLimiter",
+   "type": "LimiterHandle",
+   "default": "kInvalidLimiter",
+   "source": "tests/cpp/headers/loom.h:117",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::PoolConfig",
+   "kind": "type",
+   "name": "loom::PoolConfig",
+   "signature": "struct PoolConfig",
+   "source": "tests/cpp/headers/loom.h:120",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.workerCount",
+   "kind": "member",
+   "name": "loom::PoolConfig.workerCount",
+   "brief": "Default: one less than the CPUs this process may use (its affinity mask, capped by the CPU quota of its cgroup and of every cgroup above it), and at least 1.",
+   "signature": "int workerCount = -1",
+   "type": "int",
+   "default": "-1",
+   "source": "tests/cpp/headers/loom.h:125",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.maxTasks",
+   "kind": "member",
+   "name": "loom::PoolConfig.maxTasks",
+   "brief": "The task-slot pool's starting size, rounded up to 4096s.",
+   "body": "It grows (with\na warning) when more tasks are live at once, up to 4194304; past that\nthe program ends.",
+   "signature": "uint32_t maxTasks = 4096",
+   "type": "uint32_t",
+   "default": "4096",
+   "source": "tests/cpp/headers/loom.h:129",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.maxCounters",
+   "kind": "member",
+   "name": "loom::PoolConfig.maxCounters",
+   "brief": "Counters and limiters live at once.",
+   "body": "These tables are fixed: creating\none more ends the program, with a message naming the setting. At most\n1048575 counters and 65535 limiters (a larger value is taken as that).",
+   "signature": "uint32_t maxCounters = 2048",
+   "type": "uint32_t",
+   "default": "2048",
+   "source": "tests/cpp/headers/loom.h:133",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.maxLimiters",
+   "kind": "member",
+   "name": "loom::PoolConfig.maxLimiters",
+   "signature": "uint32_t maxLimiters = 64",
+   "type": "uint32_t",
+   "default": "64",
+   "source": "tests/cpp/headers/loom.h:134",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.onThreadStart",
+   "kind": "member",
+   "name": "loom::PoolConfig.onThreadStart",
+   "brief": "Runs first on every worker and dedicated thread (the engine's crash handler gives each its alternate signal stack here).",
+   "body": "Optional. Must\nnot throw: if it does, the program ends, saying so.",
+   "signature": "void (*onThreadStart)() = nullptr",
+   "type": "void (*)()",
+   "default": "nullptr",
+   "source": "tests/cpp/headers/loom.h:138",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolConfig.shutdownTimeoutMs",
+   "kind": "member",
+   "name": "loom::PoolConfig.shutdownTimeoutMs",
+   "brief": "Shutdown first drains: it runs every task (helping on the calling thread) until none is live, however long they take.",
+   "body": "When for this long\nno task has finished and none is running (outside a wait), what is\nleft can never run; Shutdown reports it and its asserts fire.",
+   "signature": "uint32_t shutdownTimeoutMs = 5000",
+   "type": "uint32_t",
+   "default": "5000",
+   "source": "tests/cpp/headers/loom.h:143",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::Pool",
+   "kind": "type",
+   "name": "loom::Pool",
+   "signature": "class Pool",
+   "source": "tests/cpp/headers/loom.h:160",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pool.Pool",
+   "kind": "method",
+   "name": "loom::Pool.Pool",
+   "signature": "Pool(const PoolConfig& config = {})",
+   "source": "tests/cpp/headers/loom.h:163",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pool.~Pool",
+   "kind": "method",
+   "name": "loom::Pool.~Pool",
+   "brief": "Shutdown(), then frees the state",
+   "signature": "~Pool()",
+   "source": "tests/cpp/headers/loom.h:164",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pool.Shutdown",
+   "kind": "method",
+   "name": "loom::Pool.Shutdown",
+   "brief": "Idempotent; a Shutdown called while another is under way returns once that one has (pumping meanwhile, on the main thread).",
+   "body": "Drains first: every submitted task runs, including work\nsubmitted while draining, and every WaitFor completes. Main-thread work\nruns on the calling thread when that is the main thread; called from\nanother thread, it relies on the main thread's PumpMainThreadTasks,\nwhich keeps pumping through the drain. Then joins the workers and\ndedicated threads and uninstalls the pool. Drain-or-assert: tasks that\ncould never run, held lanes and live tasks assert (see\nPoolConfig::shutdownTimeoutMs). Called from inside a task (the drain\nwould wait for that task), it ends the program.\nFrom another thread, nothing but PumpMainThreadTasks may still be\ncalling into loom once the drain is over: the main thread's frame loop\nshould only pump from the moment Shutdown starts (a ParallelFor or a\nWaitFor still under way when the pool goes is a use after free), and\nstop calling loom once it is gone (HasActivePool). Shutdown returns\nonly once no pump is still reading the pool, so the Pool may then be\ndestroyed.\nA pool thread's thread-local destructors run as the thread exits,\nafter the drain: a Submit, or a WaitFor on a counter that is not zero,\nfrom one ends the program.\nA child process forked from one with a live pool has none of its\nthreads: it must end with _exit or exec, not by destroying the Pool\n(which would join threads that are not there).",
+   "signature": "void Shutdown()",
+   "source": "tests/cpp/headers/loom.h:191",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Submit",
+   "kind": "function",
+   "name": "loom::Submit",
+   "brief": "---- Submission ------------------------------------------------------------",
+   "signature": "void Submit(const TaskDesc&)\nvoid Submit(std::span<const TaskDesc>)\ntemplate <typename F> requires std::is_invocable_v<std::decay_t<F>&> void Submit(F&& fn, const TaskDesc& opts = {})\nvoid Submit(TaskGraph& graph, CounterHandle signals = kInvalidCounter, CounterHandle waitsFor = kInvalidCounter)",
+   "source": "tests/cpp/headers/loom.h:198",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CreateCounter",
+   "kind": "function",
+   "name": "loom::CreateCounter",
+   "brief": "---- Counters (the only synchronization primitive) -------------------------",
+   "signature": "CounterHandle CreateCounter(int initial)",
+   "source": "tests/cpp/headers/loom.h:269",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::DestroyCounter",
+   "kind": "function",
+   "name": "loom::DestroyCounter",
+   "brief": "Asserts the count is zero and no task waits for it.",
+   "body": "A WaitFor that the\nlast signal woke may still be returning: it returns as if it had seen\nzero, even once the entry is handed out to a new counter.",
+   "signature": "void DestroyCounter(CounterHandle)",
+   "source": "tests/cpp/headers/loom.h:273",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Signal",
+   "kind": "function",
+   "name": "loom::Signal",
+   "brief": "Lowers the count by n (n of 0 or less does nothing).",
+   "body": "The signal that\nbrings it to zero releases what waits for it. Signalling more than the\ncount ends the program.",
+   "signature": "void Signal(CounterHandle, int n = 1)",
+   "source": "tests/cpp/headers/loom.h:277",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::AddToCounter",
+   "kind": "function",
+   "name": "loom::AddToCounter",
+   "brief": "Raises a count that has not reached zero yet by n, for work that finds more work as it runs (a tree walk, culling a bounding-volume hierarchy): a task that signals the counter adds 1 for each task it submits that will signal it too, so one counter and one wait cover the whole tree, with no task waiting for its children.",
+   "body": "True when added. False, changing nothing,\nonce the count has reached zero, since its waits may already have\nreturned. A running task that signals the counter always succeeds: its\nown signal is still to come.",
+   "signature": "bool AddToCounter(CounterHandle, int n = 1)",
+   "source": "tests/cpp/headers/loom.h:286",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Count",
+   "kind": "function",
+   "name": "loom::Count",
+   "brief": "The current count.",
+   "body": "It can lag briefly behind tasks that have finished on\nother threads (a worker applies its finished tasks' signals to a counter in\none go, at the latest when it runs out of work at hand or runs a task of\nanother counter); it never runs ahead, and WaitFor is never delayed by it.",
+   "signature": "int Count(CounterHandle)",
+   "source": "tests/cpp/headers/loom.h:291",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::WaitFor",
+   "kind": "function",
+   "name": "loom::WaitFor",
+   "brief": "Returns when the count reaches zero.",
+   "body": "If a task that signals this counter\nthrew, WaitFor then rethrows the first such exception (every WaitFor on the\ncounter does, until it is destroyed); the throw cancelled the counter, so\nits tasks that had not started were skipped (see Cancel). Tasks a\nthread runs while helping report to their own counters, never to its wait.\n(A task that throws and signals no counter ends the program.)",
+   "signature": "void WaitFor(CounterHandle, Help help = Help::WhileWaiting)",
+   "source": "tests/cpp/headers/loom.h:298",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::TryWaitFor",
+   "kind": "function",
+   "name": "loom::TryWaitFor",
+   "brief": "WaitFor with a time limit: true once the count reached zero (rethrowing as WaitFor does), false if `timeoutMs` passed first.",
+   "body": "0 only checks, without\nhelping. While helping, the limit is checked between tasks, so a long task\nrun on the way can overrun it.",
+   "signature": "bool TryWaitFor(CounterHandle, uint32_t timeoutMs, Help help = Help::WhileWaiting)",
+   "source": "tests/cpp/headers/loom.h:303",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::TryHelp",
+   "kind": "function",
+   "name": "loom::TryHelp",
+   "brief": "run at most one eligible task; true if one ran",
+   "signature": "bool TryHelp()",
+   "source": "tests/cpp/headers/loom.h:304",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Cancel",
+   "kind": "function",
+   "name": "loom::Cancel",
+   "brief": "Cancels the work behind a counter: tasks that signal it and have not started are skipped (they still signal it, so WaitFor returns as usual).",
+   "body": "Running tasks finish; a long one can poll IsCancelled to stop early. A\ntask's exception cancels its counter too. A new counter is never cancelled.",
+   "signature": "void Cancel(CounterHandle)",
+   "source": "tests/cpp/headers/loom.h:309",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::IsCancelled",
+   "kind": "function",
+   "name": "loom::IsCancelled",
+   "signature": "bool IsCancelled(CounterHandle)",
+   "source": "tests/cpp/headers/loom.h:310",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ScopedCounter",
+   "kind": "type",
+   "name": "loom::ScopedCounter",
+   "brief": "RAII wrapper over a counter handle: destroys on scope exit; non-copyable.",
+   "signature": "class ScopedCounter",
+   "source": "tests/cpp/headers/loom.h:313",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedCounter.ScopedCounter",
+   "kind": "method",
+   "name": "loom::ScopedCounter.ScopedCounter",
+   "signature": "ScopedCounter()\nScopedCounter(int initial)",
+   "source": "tests/cpp/headers/loom.h:316",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedCounter.~ScopedCounter",
+   "kind": "method",
+   "name": "loom::ScopedCounter.~ScopedCounter",
+   "signature": "~ScopedCounter()",
+   "source": "tests/cpp/headers/loom.h:318",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedCounter.Get",
+   "kind": "method",
+   "name": "loom::ScopedCounter.Get",
+   "signature": "CounterHandle Get() const",
+   "source": "tests/cpp/headers/loom.h:322",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedCounter.operator CounterHandle",
+   "kind": "method",
+   "name": "loom::ScopedCounter.operator CounterHandle",
+   "signature": "operator CounterHandle() const",
+   "source": "tests/cpp/headers/loom.h:323",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CreateLimiter",
+   "kind": "function",
+   "name": "loom::CreateLimiter",
+   "brief": "---- Concurrency limits ------------------------------------------------------- A limiter caps how many of its tasks are in flight at once, so a kind of work cannot take every worker: asset decompression on at most 4 threads while the frame keeps the rest, or uploads that each need one of N staging buffers.",
+   "body": "A task with TaskDesc::limiter takes one of the limiter's units when\nit becomes runnable (at Submit, or once its counters reach zero) and gives\nit back when it finishes. While none is free it waits in the limiter, not\nin a queue, and the task that finishes hands its unit to the next one:\nHigh tasks first (the latest High first among them, as each goes to the\nfront), otherwise in the order they became runnable (two that become\nrunnable at the same moment, on different threads, go in either order). A\nlimit of 1 makes a serial queue.\n\nA unit is held from queuing to the end of the run, so at most `limit` of\nthe tasks are queued or running, never more running. Low priority decides\nwhen background work may start; a limiter decides how many workers it may\nhold once it has. Tasks without a limiter pay one untaken branch.\n\nA limited task must not wait for another task of its own limiter: with\nevery unit held, that task never becomes runnable. Limited tasks may be of\nany affinity, may be TaskGraph nodes, and are skipped by Cancel as usual\n(a skipped or throwing task gives its unit back too).",
+   "signature": "LimiterHandle CreateLimiter(uint32_t limit)",
+   "source": "tests/cpp/headers/loom.h:351",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::DestroyLimiter",
+   "kind": "function",
+   "name": "loom::DestroyLimiter",
+   "brief": "asserts none of its tasks is live",
+   "signature": "void DestroyLimiter(LimiterHandle)",
+   "source": "tests/cpp/headers/loom.h:352",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::HeldUnits",
+   "kind": "function",
+   "name": "loom::HeldUnits",
+   "brief": "The units held right now (tasks queued or running), and the tasks waiting for one.",
+   "body": "Snapshots for tests and debug views.",
+   "signature": "uint32_t HeldUnits(LimiterHandle)",
+   "source": "tests/cpp/headers/loom.h:355",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::WaitingTasks",
+   "kind": "function",
+   "name": "loom::WaitingTasks",
+   "signature": "uint32_t WaitingTasks(LimiterHandle)",
+   "source": "tests/cpp/headers/loom.h:356",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::SetLimit",
+   "kind": "function",
+   "name": "loom::SetLimit",
+   "brief": "Changes the limit while tasks use the limiter, from any thread.",
+   "body": "Raising it\nstarts waiting tasks at once. Lowering it never stops a task: free units go\nat once, held ones as their tasks finish, and no task takes a unit until\nfewer than the new limit are held. HeldUnits can exceed the limit\nmeanwhile.",
+   "signature": "void SetLimit(LimiterHandle, uint32_t limit)",
+   "source": "tests/cpp/headers/loom.h:363",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Limit",
+   "kind": "function",
+   "name": "loom::Limit",
+   "signature": "uint32_t Limit(LimiterHandle)",
+   "source": "tests/cpp/headers/loom.h:364",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:loom::kNoUnit",
+   "kind": "constant",
+   "name": "loom::kNoUnit",
+   "brief": "Which of its limiter's units the running task holds: an index in [0, limit), the same for the whole run and different from every other task of that limiter running at the same time, so it can pick one of `limit` scratch buffers or staging slots without a lock.",
+   "body": "Indices are reused, the\nmost recently freed first (so on a new limiter 0 comes first, but not\nnecessarily later, once others have been freed since), so the buffers in\nuse stay few and warm. kNoUnit outside a limited task.\nAfter the limit is lowered, a task over the new limit can get an index at\nor above it (until enough tasks have finished); size buffers for the\nhighest limit used. A future's task has none once its value is ready.",
+   "signature": "inline constexpr uint32_t kNoUnit = ~0u",
+   "type": "uint32_t",
+   "default": "~0u",
+   "source": "tests/cpp/headers/loom.h:376",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CurrentLimiterUnit",
+   "kind": "function",
+   "name": "loom::CurrentLimiterUnit",
+   "signature": "uint32_t CurrentLimiterUnit()",
+   "source": "tests/cpp/headers/loom.h:377",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ScopedLimiter",
+   "kind": "type",
+   "name": "loom::ScopedLimiter",
+   "brief": "RAII wrapper over a limiter handle: destroys on scope exit; non-copyable.",
+   "signature": "class ScopedLimiter",
+   "source": "tests/cpp/headers/loom.h:380",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedLimiter.ScopedLimiter",
+   "kind": "method",
+   "name": "loom::ScopedLimiter.ScopedLimiter",
+   "signature": "ScopedLimiter()\nScopedLimiter(uint32_t limit)",
+   "source": "tests/cpp/headers/loom.h:383",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedLimiter.~ScopedLimiter",
+   "kind": "method",
+   "name": "loom::ScopedLimiter.~ScopedLimiter",
+   "signature": "~ScopedLimiter()",
+   "source": "tests/cpp/headers/loom.h:385",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedLimiter.Get",
+   "kind": "method",
+   "name": "loom::ScopedLimiter.Get",
+   "signature": "LimiterHandle Get() const",
+   "source": "tests/cpp/headers/loom.h:389",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::ScopedLimiter.operator LimiterHandle",
+   "kind": "method",
+   "name": "loom::ScopedLimiter.operator LimiterHandle",
+   "signature": "operator LimiterHandle() const",
+   "source": "tests/cpp/headers/loom.h:390",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::BrokenPromise",
+   "kind": "type",
+   "name": "loom::BrokenPromise",
+   "brief": "What Get throws when the promise behind a future was destroyed unset.",
+   "signature": "struct BrokenPromise : std::exception",
+   "source": "tests/cpp/headers/loom.h:443",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::BrokenPromise.what",
+   "kind": "method",
+   "name": "loom::BrokenPromise.what",
+   "signature": "const char* what() const noexcept",
+   "source": "tests/cpp/headers/loom.h:445",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::Future",
+   "kind": "type",
+   "name": "loom::Future",
+   "signature": "template <typename T> class Future",
+   "source": "tests/cpp/headers/loom.h:607",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Future",
+   "kind": "method",
+   "name": "loom::Future.Future",
+   "signature": "Future()\nFuture(Future&& other) noexcept",
+   "source": "tests/cpp/headers/loom.h:614",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.~Future",
+   "kind": "method",
+   "name": "loom::Future.~Future",
+   "signature": "~Future()",
+   "source": "tests/cpp/headers/loom.h:615",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.IsValid",
+   "kind": "method",
+   "name": "loom::Future.IsValid",
+   "signature": "bool IsValid() const",
+   "source": "tests/cpp/headers/loom.h:629",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.IsReady",
+   "kind": "method",
+   "name": "loom::Future.IsReady",
+   "brief": "True once the value (or the error) is there; never waits.",
+   "signature": "bool IsReady() const",
+   "source": "tests/cpp/headers/loom.h:631",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Wait",
+   "kind": "method",
+   "name": "loom::Future.Wait",
+   "brief": "Waits for the value; Get calls it.",
+   "body": "Rethrows nothing: Get does.",
+   "signature": "void Wait(Help help = Help::WhileWaiting) const",
+   "source": "tests/cpp/headers/loom.h:633",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.TryWait",
+   "kind": "method",
+   "name": "loom::Future.TryWait",
+   "brief": "Wait with a time limit: true once ready, false if `timeoutMs` passed first.",
+   "signature": "bool TryWait(uint32_t timeoutMs, Help help = Help::WhileWaiting) const",
+   "source": "tests/cpp/headers/loom.h:635",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Get",
+   "kind": "method",
+   "name": "loom::Future.Get",
+   "brief": "Waits, then returns the value (a reference into the future, valid while it lives; move from it to take it), or rethrows the error.",
+   "body": "Can be called\nagain: it returns the same value, or throws the same exception. (Built\nwithout exceptions, a failed future's Get ends the program.)",
+   "signature": "std::add_lvalue_reference_t<T> Get(Help help = Help::WhileWaiting)",
+   "source": "tests/cpp/headers/loom.h:643",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Then",
+   "kind": "method",
+   "name": "loom::Future.Then",
+   "brief": "fn(value) (fn() for a void future) as a task once the value is ready; returns the future of its result.",
+   "body": "Skipped, with the same error, if this\nfuture fails. This future may be dropped afterwards.",
+   "signature": "template <typename F> requires detail::ThenInvocable<T, std::decay_t<F>>::value  Future<typename detail::ThenResult<T, std::decay_t<F>>::type> Then(F&& fn, const TaskDesc& opts = {}) const",
+   "source": "tests/cpp/headers/loom.h:653",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Counter",
+   "kind": "method",
+   "name": "loom::Future.Counter",
+   "brief": "Zero once ready: for a task's waitsFor.",
+   "body": "Valid while the future lives.",
+   "signature": "CounterHandle Counter() const",
+   "source": "tests/cpp/headers/loom.h:668",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.operator co_await",
+   "kind": "method",
+   "name": "loom::Future.operator co_await",
+   "brief": "co_await future, in a coroutine: the value (a reference into the future, or moved out of a temporary one), or the error rethrown.",
+   "body": "A\nmove out of a future whose continuations are still to read it suspends\nuntil the last of them has read it (one gated on a counter keeps it\nsuspended until that counter is zero). See Coroutines below.",
+   "signature": "detail::FutureAwaiter<T, false> operator co_await() &\ndetail::FutureAwaiter<T, true> operator co_await() &&",
+   "flags": [
+    "#if defined(LOOM_COROUTINES)"
+   ],
+   "source": "tests/cpp/headers/loom.h:675",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::Future::promise_type",
+   "kind": "type",
+   "name": "loom::Future::promise_type",
+   "brief": "A coroutine may return a Future: see Coroutines below.",
+   "signature": "using promise_type = detail::CoroutinePromise<T>",
+   "type": "detail::CoroutinePromise<T>",
+   "flags": [
+    "Alias",
+    "#if defined(LOOM_COROUTINES)"
+   ],
+   "source": "tests/cpp/headers/loom.h:678",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Future.Reset",
+   "kind": "method",
+   "name": "loom::Future.Reset",
+   "brief": "Drops the future (IsValid() is then false); its task, if still to come, runs anyway.",
+   "signature": "void Reset() noexcept",
+   "source": "tests/cpp/headers/loom.h:682",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Async",
+   "kind": "function",
+   "name": "loom::Async",
+   "signature": "template <typename F> requires std::is_invocable_v<std::decay_t<F>&>  Future<std::invoke_result_t<std::decay_t<F>&>> Async(F&& fn, const TaskDesc& opts = {})",
+   "source": "tests/cpp/headers/loom.h:702",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::Promise",
+   "kind": "type",
+   "name": "loom::Promise",
+   "brief": "The producing side of a future, for a value that comes from outside loom.",
+   "body": "Set it once, from any thread, while the pool lives; the Promise object\nitself is not shared between threads.",
+   "signature": "template <typename T> class Promise",
+   "source": "tests/cpp/headers/loom.h:717",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.Promise",
+   "kind": "method",
+   "name": "loom::Promise.Promise",
+   "signature": "Promise()\nPromise(Promise&& other) noexcept",
+   "source": "tests/cpp/headers/loom.h:724",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.~Promise",
+   "kind": "method",
+   "name": "loom::Promise.~Promise",
+   "brief": "Completes the future with BrokenPromise if it was never set.",
+   "signature": "~Promise()",
+   "source": "tests/cpp/headers/loom.h:731",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.GetFuture",
+   "kind": "method",
+   "name": "loom::Promise.GetFuture",
+   "brief": "The future it completes.",
+   "body": "Once per promise, before or after it is set.",
+   "signature": "Future<T> GetFuture()",
+   "source": "tests/cpp/headers/loom.h:748",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.SetException",
+   "kind": "method",
+   "name": "loom::Promise.SetException",
+   "brief": "Completes the future with an error for Get to rethrow.",
+   "signature": "void SetException(std::exception_ptr error)",
+   "source": "tests/cpp/headers/loom.h:766",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Promise.IsSet",
+   "kind": "method",
+   "name": "loom::Promise.IsSet",
+   "signature": "bool IsSet() const",
+   "source": "tests/cpp/headers/loom.h:772",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::After",
+   "kind": "function",
+   "name": "loom::After",
+   "brief": "The span is read when the coroutine suspends and again as it resumes (for a failed counter's error), so its storage must live until co_await returns; a braced list in the co_await expression does.",
+   "signature": "template <typename T> detail::FutureAwaiter<T, false> After(Future<T>& future, const TaskDesc& opts)\ntemplate <typename T> detail::FutureAwaiter<T, true> After(Future<T>&& future, const TaskDesc& opts)\ndetail::CounterAwaiter After(CounterHandle counter)\ndetail::CounterAwaiter After(CounterHandle counter, const TaskDesc& opts)\ndetail::CounterAwaiter After(std::span<const CounterHandle> counters)\ndetail::CounterAwaiter After(std::span<const CounterHandle> counters, const TaskDesc& opts)\ndetail::CounterAwaiter After(std::initializer_list<CounterHandle> counters)\ndetail::CounterAwaiter After(std::initializer_list<CounterHandle> counters, const TaskDesc& opts)",
+   "flags": [
+    "#if defined(LOOM_COROUTINES)"
+   ],
+   "source": "tests/cpp/headers/loom.h:1077",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ResumeOn",
+   "kind": "function",
+   "name": "loom::ResumeOn",
+   "signature": "detail::ResumeOnAwaiter ResumeOn(const TaskDesc& opts = {})",
+   "flags": [
+    "#if defined(LOOM_COROUTINES)"
+   ],
+   "source": "tests/cpp/headers/loom.h:1097",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Isolated",
+   "kind": "function",
+   "name": "loom::Isolated",
+   "signature": "template <typename F> requires std::is_invocable_v<F&&> void Isolated(F&& fn)",
+   "source": "tests/cpp/headers/loom.h:1132",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ParallelForFn",
+   "kind": "type",
+   "name": "loom::ParallelForFn",
+   "brief": "---- ParallelFor ------------------------------------------------------------ Runs fn over [begin, end) on the pool and waits.",
+   "body": "`fn` is invoked as\nfn(subBegin, subEnd, userData) on disjoint pieces covering the range, each\nindex exactly once, in no particular order.\n\nchunkSize 0 (or the overloads without one) chunks automatically: the range\nstarts as one piece per thread, and a piece splits off half its remaining\nwork whenever a worker is idle, so an uneven workload still spreads and a\nbusy pool pays almost nothing. Otherwise the range is cut into\nceil((end-begin)/chunkSize) fixed chunks of at most chunkSize indices\n(the last takes the remainder), one task each.\n\nIf fn throws, the pieces not yet started are skipped and ParallelFor\nrethrows the first exception. Each call allocates its piece records (one\narray, two for automatic chunking); the tasks themselves never allocate. The lambda forms call\nthe callable in place (it lives on the caller's stack), never a heap copy.",
+   "signature": "using ParallelForFn = void (*)(size_t begin, size_t end, void* userData)",
+   "type": "void (*)(size_t begin, size_t end, void* userData)",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:1160",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParallelFor",
+   "kind": "function",
+   "name": "loom::ParallelFor",
+   "signature": "void ParallelFor(size_t begin, size_t end, size_t chunkSize, ParallelForFn fn, void* userData)\nvoid ParallelFor(size_t begin, size_t end, ParallelForFn fn, void* userData)\ntemplate <typename F> requires std::is_invocable_v<std::decay_t<F>&, size_t, size_t> void ParallelFor(size_t begin, size_t end, size_t chunkSize, F&& fn)\ntemplate <typename F> requires std::is_invocable_v<std::decay_t<F>&, size_t, size_t> void ParallelFor(size_t begin, size_t end, F&& fn)",
+   "source": "tests/cpp/headers/loom.h:1162",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParallelReduce",
+   "kind": "function",
+   "name": "loom::ParallelReduce",
+   "brief": "---- ParallelReduce --------------------------------------------------------- Reduces [begin, end) to one value, reproducibly: map(chunkBegin, chunkEnd) gives each chunk's partial result, and the partials are combined in index order, result = combine(combine(identity, p0), p1)..., on the calling thread.",
+   "body": "The chunks depend only on the range and chunkSize, never on the\nworker count or on timing, so the same inputs give the same bits (a\nfloating-point sum included). chunkSize 0 picks a size from the range length\nalone (about 256 chunks). Exceptions propagate as in ParallelFor.",
+   "signature": "template <typename T, typename Map, typename Combine> requires std::is_invocable_r_v<T, Map&, size_t, size_t> && std::is_invocable_r_v<T, Combine&, T, T> T ParallelReduce(size_t begin, size_t end, size_t chunkSize, T identity, Map&& map, Combine&& combine)",
+   "source": "tests/cpp/headers/loom.h:1207",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::WorkerCount",
+   "kind": "function",
+   "name": "loom::WorkerCount",
+   "brief": "see Introspection below",
+   "signature": "int WorkerCount()",
+   "source": "tests/cpp/headers/loom.h:1232",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParallelInclusiveScan",
+   "kind": "function",
+   "name": "loom::ParallelInclusiveScan",
+   "signature": "template <typename InIt, typename OutIt, typename T, typename Op = std::plus<>> requires std::random_access_iterator<InIt> && std::random_access_iterator<OutIt> void ParallelInclusiveScan(InIt first, InIt last, OutIt out, T init, Op op = {})",
+   "source": "tests/cpp/headers/loom.h:1316",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParallelExclusiveScan",
+   "kind": "function",
+   "name": "loom::ParallelExclusiveScan",
+   "signature": "template <typename InIt, typename OutIt, typename T, typename Op = std::plus<>> requires std::random_access_iterator<InIt> && std::random_access_iterator<OutIt> void ParallelExclusiveScan(InIt first, InIt last, OutIt out, T init, Op op = {})",
+   "source": "tests/cpp/headers/loom.h:1323",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParallelSort",
+   "kind": "function",
+   "name": "loom::ParallelSort",
+   "signature": "template <typename It, typename Comp = std::less<>> requires std::random_access_iterator<It> void ParallelSort(It first, It last, Comp comp = {})",
+   "source": "tests/cpp/headers/loom.h:1620",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::Pipeline",
+   "kind": "type",
+   "name": "loom::Pipeline",
+   "signature": "template <typename T> class Pipeline",
+   "source": "tests/cpp/headers/loom.h:1686",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pipeline.Pipeline",
+   "kind": "method",
+   "name": "loom::Pipeline.Pipeline",
+   "signature": "Pipeline(uint32_t inFlight) requires std::is_default_constructible_v<T> : m_Items(std::max<uint32_t>(1, inFlight))",
+   "source": "tests/cpp/headers/loom.h:1690",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pipeline.Source",
+   "kind": "method",
+   "name": "loom::Pipeline.Source",
+   "brief": "The first stage: fn(item) fills it and returns true, or returns false when there are no more items.",
+   "signature": "template <typename F> requires std::is_invocable_r_v<bool, std::decay_t<F>&, T&> Pipeline& Source(F&& fn, const TaskDesc& opts = {})",
+   "source": "tests/cpp/headers/loom.h:1699",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pipeline.Serial",
+   "kind": "method",
+   "name": "loom::Pipeline.Serial",
+   "brief": "The stages after the source, in order.",
+   "body": "Each needs the source first:\na pipeline started with one of these would never run out of items.",
+   "signature": "template <typename F> requires std::is_invocable_v<std::decay_t<F>&, T&> Pipeline& Serial(F&& fn, const TaskDesc& opts = {})",
+   "source": "tests/cpp/headers/loom.h:1708",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pipeline.Parallel",
+   "kind": "method",
+   "name": "loom::Pipeline.Parallel",
+   "signature": "template <typename F> requires std::is_invocable_v<std::decay_t<F>&, T&> Pipeline& Parallel(F&& fn, const TaskDesc& opts = {})",
+   "source": "tests/cpp/headers/loom.h:1715",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::Pipeline.Run",
+   "kind": "method",
+   "name": "loom::Pipeline.Run",
+   "signature": "void Run()",
+   "source": "tests/cpp/headers/loom.h:1723",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::TaskGraph",
+   "kind": "type",
+   "name": "loom::TaskGraph",
+   "signature": "class TaskGraph",
+   "source": "tests/cpp/headers/loom.h:1802",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::TaskGraph::Node",
+   "kind": "type",
+   "name": "loom::TaskGraph::Node",
+   "signature": "using Node = uint32_t",
+   "type": "uint32_t",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:1805",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.TaskGraph",
+   "kind": "method",
+   "name": "loom::TaskGraph.TaskGraph",
+   "signature": "TaskGraph()\nTaskGraph(TaskGraph&&) noexcept",
+   "source": "tests/cpp/headers/loom.h:1807",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.~TaskGraph",
+   "kind": "method",
+   "name": "loom::TaskGraph.~TaskGraph",
+   "brief": "asserts it is not running; destroys its callables",
+   "signature": "~TaskGraph()",
+   "source": "tests/cpp/headers/loom.h:1808",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.operator=",
+   "kind": "method",
+   "name": "loom::TaskGraph.operator=",
+   "signature": "TaskGraph& operator=(TaskGraph&&) noexcept",
+   "source": "tests/cpp/headers/loom.h:1810",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.Add",
+   "kind": "method",
+   "name": "loom::TaskGraph.Add",
+   "brief": "A node that calls a callable on every run.",
+   "body": "The graph keeps it (one heap\nallocation, at Add) and destroys it with the graph or on Clear.",
+   "signature": "Node Add(const TaskDesc& desc)\ntemplate <typename F> requires std::is_invocable_v<std::decay_t<F>&> Node Add(F&& fn, const TaskDesc& opts = {})",
+   "source": "tests/cpp/headers/loom.h:1817",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.Precede",
+   "kind": "method",
+   "name": "loom::TaskGraph.Precede",
+   "brief": "`after` starts only once `before` has finished.",
+   "body": "Listing an edge twice\nis harmless.",
+   "signature": "void Precede(Node before, Node after)",
+   "source": "tests/cpp/headers/loom.h:1821",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.Clear",
+   "kind": "method",
+   "name": "loom::TaskGraph.Clear",
+   "signature": "void Clear()",
+   "source": "tests/cpp/headers/loom.h:1822",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.NodeCount",
+   "kind": "method",
+   "name": "loom::TaskGraph.NodeCount",
+   "signature": "size_t NodeCount() const",
+   "source": "tests/cpp/headers/loom.h:1824",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.IsRunning",
+   "kind": "method",
+   "name": "loom::TaskGraph.IsRunning",
+   "brief": "True from Submit until the last node has finished (just before the run's counter is signalled).",
+   "signature": "bool IsRunning() const",
+   "source": "tests/cpp/headers/loom.h:1827",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::TaskGraph.Validate",
+   "kind": "method",
+   "name": "loom::TaskGraph.Validate",
+   "brief": "False when the order has a cycle; Submit asserts there is none.",
+   "body": "A graph\nis checked once per change, here or on its next Submit.",
+   "signature": "bool Validate()",
+   "source": "tests/cpp/headers/loom.h:1830",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::Run",
+   "kind": "function",
+   "name": "loom::Run",
+   "brief": "Runs the graph and waits for it, rethrowing a node's exception.",
+   "signature": "void Run(TaskGraph& graph, Help help = Help::WhileWaiting)",
+   "source": "tests/cpp/headers/loom.h:1852",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::LaneId",
+   "kind": "type",
+   "name": "loom::LaneId",
+   "brief": "---- Lanes ------------------------------------------------------------------ A lane is a long-lived worker reserved for ONE owner (e.g. a simulation tick) — implemented as a dedicated thread that never steals (except, as every waiting thread does, in a pool with no workers).",
+   "body": "Shutdown\njoins lanes like every dedicated thread and asserts none are still held.",
+   "signature": "using LaneId = DedicatedId",
+   "type": "DedicatedId",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:1859",
+   "plugin": "golden"
+  },
+  {
+   "id": "constant:loom::kInvalidLane",
+   "kind": "constant",
+   "name": "loom::kInvalidLane",
+   "signature": "inline constexpr LaneId kInvalidLane = kInvalidDedicated",
+   "type": "LaneId",
+   "default": "kInvalidDedicated",
+   "source": "tests/cpp/headers/loom.h:1860",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::AcquireLane",
+   "kind": "function",
+   "name": "loom::AcquireLane",
+   "signature": "LaneId AcquireLane(const char* name)",
+   "source": "tests/cpp/headers/loom.h:1862",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ReleaseLane",
+   "kind": "function",
+   "name": "loom::ReleaseLane",
+   "signature": "void ReleaseLane(LaneId lane)",
+   "source": "tests/cpp/headers/loom.h:1863",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::PumpMainThreadTasks",
+   "kind": "function",
+   "name": "loom::PumpMainThreadTasks",
+   "brief": "---- Main thread ----------------------------------------------------------- Call once per frame from the engine loop: runs the main-affinity tasks queued when it starts, not those they queue as they run (a task that resubmits itself runs once per pump).",
+   "body": "WaitFor on the main thread runs them\ntoo. On the main thread only: elsewhere it asserts and does nothing.\nInside an Isolated region it runs only that region's tasks, as a wait\nthere does.",
+   "signature": "void PumpMainThreadTasks()",
+   "source": "tests/cpp/headers/loom.h:1872",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DedicatedConfig",
+   "kind": "type",
+   "name": "loom::DedicatedConfig",
+   "brief": "---- Dedicated threads -----------------------------------------------------",
+   "signature": "struct DedicatedConfig",
+   "source": "tests/cpp/headers/loom.h:1875",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DedicatedConfig.name",
+   "kind": "member",
+   "name": "loom::DedicatedConfig.name",
+   "brief": "thread + profiler name",
+   "signature": "const char* name = nullptr",
+   "type": "const char*",
+   "default": "nullptr",
+   "source": "tests/cpp/headers/loom.h:1877",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::DedicatedConfig::Idle",
+   "kind": "enum",
+   "name": "loom::DedicatedConfig::Idle",
+   "brief": "Sleep: the thread runs only its own queue, and sleeps when it is empty.",
+   "body": "StealFromPool: it also runs pool work when its queue is empty. Either\nway, in a pool with no workers its waits run pool work (a ParallelFor\nit starts, say), since nobody else would.",
+   "signature": "enum class Idle : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/loom.h:1882",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::DedicatedConfig::Idle.Sleep",
+   "kind": "enumerator",
+   "name": "loom::DedicatedConfig::Idle.Sleep",
+   "source": "tests/cpp/headers/loom.h:1882",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::DedicatedConfig::Idle.StealFromPool",
+   "kind": "enumerator",
+   "name": "loom::DedicatedConfig::Idle.StealFromPool",
+   "source": "tests/cpp/headers/loom.h:1882",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DedicatedConfig.idle",
+   "kind": "member",
+   "name": "loom::DedicatedConfig.idle",
+   "signature": "Idle idle = Idle::Sleep",
+   "type": "Idle",
+   "default": "Idle::Sleep",
+   "source": "tests/cpp/headers/loom.h:1883",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::RegisterDedicatedThread",
+   "kind": "function",
+   "name": "loom::RegisterDedicatedThread",
+   "brief": "Spawns the thread.",
+   "body": "Each id is handed out once per pool, so a stale id\n(of an unregistered thread) never reaches a newer thread; ids are not small\nindices. Submitting to an id that is not registered ends the program.",
+   "signature": "DedicatedId RegisterDedicatedThread(const DedicatedConfig&)",
+   "source": "tests/cpp/headers/loom.h:1888",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::UnregisterDedicatedThread",
+   "kind": "function",
+   "name": "loom::UnregisterDedicatedThread",
+   "brief": "Runs every task submitted to the thread first, then joins it: the queued ones, the ones still waiting for their counters or a limiter's unit, and the ones its tasks submit meanwhile.",
+   "body": "The caller helps while it waits, so\nsignal what those tasks wait for before calling it, or from another\nthread: a task whose counter nobody will signal keeps it waiting (it\nreports that on stderr after PoolConfig::shutdownTimeoutMs). A thread\nthat takes pool work stops taking more, and finishes the pool task it is\nin, if any, before the join, with the caller still helping.",
+   "signature": "void UnregisterDedicatedThread(DedicatedId)",
+   "source": "tests/cpp/headers/loom.h:1897",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CurrentThreadIndex",
+   "kind": "function",
+   "name": "loom::CurrentThreadIndex",
+   "brief": "---- Thread identity ------------------------------------------------------- A stable small index for the CALLING thread, taken on its first call into loom (a pool's construction, for the thread that builds it; a worker's or dedicated thread's start).",
+   "body": "Consumers key per-thread scratch (debug_draw's\ncommand chunks) on this index. Which thread gets which is not fixed: the\nmain thread has 0 only if it asked first, and a later pool's worker can\ntake 0 once the thread that held it has exited.\n\nA thread keeps its index until it exits; then the index goes back, and the\nnext new thread takes the lowest one free. So the indices stay below the\nmost threads alive at once, however many pools come and go, and two\nthreads alive at the same time never share one. Whatever a thread left\nkeyed on its index is there for the next thread that takes it, after\neverything the exited thread wrote.",
+   "signature": "int CurrentThreadIndex()",
+   "source": "tests/cpp/headers/loom.h:1913",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::PerThread",
+   "kind": "type",
+   "name": "loom::PerThread",
+   "brief": "---- Per-thread storage -------------------------------------------------------- One T per thread, made on that thread's first Local() call: a scratch buffer per worker, or a per-thread partial result (a histogram, a list of hits) merged once the work is done.",
+   "body": "Each T sits on its own cache lines, so\nthreads never share one, and Local() after the first call is an index\nlookup with no lock.\n\nLocal() may be called from any thread at once. ForEach, Size and Clear may\nnot run while any thread can still call Local(): call them after the wait\nfor that work has returned (the wait orders every thread's writes before\nthem). A T outlives its thread (a finished worker's partial stays until\nClear), and every one is destroyed with the PerThread. Keyed by\nCurrentThreadIndex: a thread that takes the index of one that has exited\ncarries on with the T that thread left, so a partial keeps adding up and\na scratch buffer is reused. At most 65536 threads alive at once can use it.",
+   "signature": "template <typename T> class PerThread",
+   "source": "tests/cpp/headers/loom.h:1930",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.PerThread",
+   "kind": "method",
+   "name": "loom::PerThread.PerThread",
+   "brief": "Every thread's T starts as a copy of `exemplar` (a sized buffer, a zeroed tally).",
+   "signature": "PerThread()\nPerThread(const T& exemplar) requires std::is_copy_constructible_v<T> : m_Exemplar(exemplar), m_CopyExemplar([](void* to, const T& from) { ::new (to) T(from); })",
+   "source": "tests/cpp/headers/loom.h:1936",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.~PerThread",
+   "kind": "method",
+   "name": "loom::PerThread.~PerThread",
+   "signature": "~PerThread()",
+   "source": "tests/cpp/headers/loom.h:1938",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.Local",
+   "kind": "method",
+   "name": "loom::PerThread.Local",
+   "brief": "The calling thread's T, made on first use.",
+   "signature": "T& Local()",
+   "source": "tests/cpp/headers/loom.h:1943",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.ForEach",
+   "kind": "method",
+   "name": "loom::PerThread.ForEach",
+   "brief": "fn(T&) for every T made so far, in thread-index order.",
+   "signature": "template <typename F> void ForEach(F&& fn)",
+   "source": "tests/cpp/headers/loom.h:1967",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.Size",
+   "kind": "method",
+   "name": "loom::PerThread.Size",
+   "signature": "size_t Size()",
+   "source": "tests/cpp/headers/loom.h:1977",
+   "plugin": "golden"
+  },
+  {
+   "id": "method:loom::PerThread.Clear",
+   "kind": "method",
+   "name": "loom::PerThread.Clear",
+   "brief": "Destroys every T; the next Local() on a thread makes a new one.",
+   "signature": "void Clear()",
+   "source": "tests/cpp/headers/loom.h:1985",
+   "plugin": "golden"
+  },
+  {
+   "id": "enum:loom::ThreadState",
+   "kind": "enum",
+   "name": "loom::ThreadState",
+   "brief": "---- Thread-pool introspection (the editor's thread-pool visualizer) -------- Per-frame snapshots drive the CTOP-style panel: each pool thread reports its state (Idle/Running/Helping), the tasks it has run, and its queue depth; the global totals complete the header row.",
+   "signature": "enum class ThreadState : uint8_t",
+   "type": "uint8_t",
+   "source": "tests/cpp/headers/loom.h:2037",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::ThreadState.Idle",
+   "kind": "enumerator",
+   "name": "loom::ThreadState.Idle",
+   "source": "tests/cpp/headers/loom.h:2037",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::ThreadState.Running",
+   "kind": "enumerator",
+   "name": "loom::ThreadState.Running",
+   "source": "tests/cpp/headers/loom.h:2037",
+   "plugin": "golden"
+  },
+  {
+   "id": "enumerator:loom::ThreadState.Helping",
+   "kind": "enumerator",
+   "name": "loom::ThreadState.Helping",
+   "source": "tests/cpp/headers/loom.h:2037",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ThreadStats",
+   "kind": "type",
+   "name": "loom::ThreadStats",
+   "signature": "struct ThreadStats",
+   "source": "tests/cpp/headers/loom.h:2039",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.index",
+   "kind": "member",
+   "name": "loom::ThreadStats.index",
+   "signature": "int index = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2041",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.name",
+   "kind": "member",
+   "name": "loom::ThreadStats.name",
+   "brief": "owned by the pool; a thread that takes over the row's index renames it",
+   "signature": "const char* name = \"\"",
+   "type": "const char*",
+   "default": "\"\"",
+   "source": "tests/cpp/headers/loom.h:2042",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.state",
+   "kind": "member",
+   "name": "loom::ThreadStats.state",
+   "signature": "std::atomic<ThreadState> state{ ThreadState::Idle }",
+   "type": "std::atomic<ThreadState>",
+   "default": "{ ThreadState::Idle }",
+   "source": "tests/cpp/headers/loom.h:2043",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.tasksRun",
+   "kind": "member",
+   "name": "loom::ThreadStats.tasksRun",
+   "brief": "every task this thread ran",
+   "signature": "std::atomic<uint64_t> tasksRun{ 0 }",
+   "type": "std::atomic<uint64_t>",
+   "default": "{ 0 }",
+   "source": "tests/cpp/headers/loom.h:2044",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.tasksHelped",
+   "kind": "member",
+   "name": "loom::ThreadStats.tasksHelped",
+   "brief": "the ones it ran while waiting (state Helping)",
+   "signature": "std::atomic<uint64_t> tasksHelped{ 0 }",
+   "type": "std::atomic<uint64_t>",
+   "default": "{ 0 }",
+   "source": "tests/cpp/headers/loom.h:2045",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStats.queueDepth",
+   "kind": "member",
+   "name": "loom::ThreadStats.queueDepth",
+   "brief": "a dedicated thread's own queue; 0 for a worker, whose work is in the shared queues (PoolSnapshot::queueDepth)",
+   "signature": "int queueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2046",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ThreadStatsView",
+   "kind": "type",
+   "name": "loom::ThreadStatsView",
+   "brief": "Plain-value copies (ThreadStats itself holds atomics).",
+   "signature": "struct ThreadStatsView",
+   "source": "tests/cpp/headers/loom.h:2050",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.index",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.index",
+   "signature": "int index = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2052",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.name",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.name",
+   "signature": "std::string name",
+   "type": "std::string",
+   "source": "tests/cpp/headers/loom.h:2053",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.state",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.state",
+   "signature": "ThreadState state = ThreadState::Idle",
+   "type": "ThreadState",
+   "default": "ThreadState::Idle",
+   "source": "tests/cpp/headers/loom.h:2054",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.tasksRun",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.tasksRun",
+   "signature": "uint64_t tasksRun = 0",
+   "type": "uint64_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2055",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.tasksHelped",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.tasksHelped",
+   "signature": "uint64_t tasksHelped = 0",
+   "type": "uint64_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2056",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ThreadStatsView.queueDepth",
+   "kind": "member",
+   "name": "loom::ThreadStatsView.queueDepth",
+   "signature": "int queueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2057",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::PoolSnapshot",
+   "kind": "type",
+   "name": "loom::PoolSnapshot",
+   "signature": "struct PoolSnapshot",
+   "source": "tests/cpp/headers/loom.h:2060",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.threads",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.threads",
+   "brief": "pool workers + dedicated threads",
+   "signature": "std::vector<ThreadStatsView> threads",
+   "type": "std::vector<ThreadStatsView>",
+   "source": "tests/cpp/headers/loom.h:2062",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.queueDepth",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.queueDepth",
+   "brief": "Queue depths count entries: a batch's tasks queue in groups of up to 32, and a queued group counts once.",
+   "body": "liveTasks counts tasks.",
+   "signature": "int queueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2065",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.mainQueueDepth",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.mainQueueDepth",
+   "brief": "the main-affinity queue",
+   "signature": "int mainQueueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2066",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.liveTasks",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.liveTasks",
+   "signature": "int liveTasks = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2067",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.pendingTasks",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.pendingTasks",
+   "signature": "int pendingTasks = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2068",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::PoolSnapshot.counterCount",
+   "kind": "member",
+   "name": "loom::PoolSnapshot.counterCount",
+   "signature": "int counterCount = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2069",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::SnapshotPool",
+   "kind": "function",
+   "name": "loom::SnapshotPool",
+   "signature": "PoolSnapshot SnapshotPool()",
+   "source": "tests/cpp/headers/loom.h:2072",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugTask",
+   "kind": "type",
+   "name": "loom::DebugTask",
+   "brief": "---- Debug dump --------------------------------------------------------------- Why does a wait not return?",
+   "body": "CaptureDebugState records what every pool\nthread (and the main thread) is running or waiting on, every live counter\nwith the tasks waiting for it and the threads asleep on it, every limiter\nwith the tasks waiting for a unit, and the Isolated regions threads are in\nwith the tasks queued in each. DebugDump formats that as text.\n\nCall it from any thread while the pool lives: a watchdog thread, after a\nTryWaitFor timed out, or from a debugger. It takes each lock briefly and,\nrather than hang on a lock held by a stuck thread, marks what it could not\nread as busy. Things keep moving while it reads, so it is a best-effort\npicture, not one instant.\n\nTasks are known by their TaskDesc::nameId; pass a TaskNameFn (the\nprofiler's name table) to print names instead of ids. The text shows a\ncounter as c<index>.<generation> and a limiter as l<index>.<generation>,\nthreads by their CurrentThreadIndex in brackets, and an Isolated region as\nr<number>: each Isolated call is a region of its own, numbered as it\nbegins. With no workers a region does not isolate, and none is shown.",
+   "signature": "struct DebugTask",
+   "source": "tests/cpp/headers/loom.h:2093",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugTask.nameId",
+   "kind": "member",
+   "name": "loom::DebugTask.nameId",
+   "signature": "uint32_t nameId = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2095",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugTask.priority",
+   "kind": "member",
+   "name": "loom::DebugTask.priority",
+   "signature": "Priority priority = Priority::Normal",
+   "type": "Priority",
+   "default": "Priority::Normal",
+   "source": "tests/cpp/headers/loom.h:2096",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugTask.affinity",
+   "kind": "member",
+   "name": "loom::DebugTask.affinity",
+   "signature": "Affinity affinity = Affinity::AnyWorker",
+   "type": "Affinity",
+   "default": "Affinity::AnyWorker",
+   "source": "tests/cpp/headers/loom.h:2097",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugTask.limiter",
+   "kind": "member",
+   "name": "loom::DebugTask.limiter",
+   "signature": "LimiterHandle limiter = kInvalidLimiter",
+   "type": "LimiterHandle",
+   "default": "kInvalidLimiter",
+   "source": "tests/cpp/headers/loom.h:2098",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugTask.region",
+   "kind": "member",
+   "name": "loom::DebugTask.region",
+   "brief": "the Isolated region it was submitted in (0 none)",
+   "signature": "uint32_t region = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2099",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugThread",
+   "kind": "type",
+   "name": "loom::DebugThread",
+   "signature": "struct DebugThread",
+   "source": "tests/cpp/headers/loom.h:2102",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.index",
+   "kind": "member",
+   "name": "loom::DebugThread.index",
+   "signature": "int index = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2104",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.name",
+   "kind": "member",
+   "name": "loom::DebugThread.name",
+   "signature": "std::string name",
+   "type": "std::string",
+   "source": "tests/cpp/headers/loom.h:2105",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.isMain",
+   "kind": "member",
+   "name": "loom::DebugThread.isMain",
+   "signature": "bool isMain = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2106",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.tasksRun",
+   "kind": "member",
+   "name": "loom::DebugThread.tasksRun",
+   "brief": "compare two captures to see whether it moves",
+   "signature": "uint64_t tasksRun = 0",
+   "type": "uint64_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2107",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.queueDepth",
+   "kind": "member",
+   "name": "loom::DebugThread.queueDepth",
+   "brief": "a dedicated thread's own queue",
+   "signature": "int queueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2108",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.runningDepth",
+   "kind": "member",
+   "name": "loom::DebugThread.runningDepth",
+   "brief": "The tasks this thread is inside: more than one when a wait inside a task ran another while helping.",
+   "body": "The innermost one's name and counter.",
+   "signature": "int runningDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2111",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.runningNameId",
+   "kind": "member",
+   "name": "loom::DebugThread.runningNameId",
+   "signature": "uint32_t runningNameId = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2112",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.runningSignals",
+   "kind": "member",
+   "name": "loom::DebugThread.runningSignals",
+   "signature": "CounterHandle runningSignals = kInvalidCounter",
+   "type": "CounterHandle",
+   "default": "kInvalidCounter",
+   "source": "tests/cpp/headers/loom.h:2113",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.runningLimiter",
+   "kind": "member",
+   "name": "loom::DebugThread.runningLimiter",
+   "brief": "the unit the innermost task holds",
+   "signature": "LimiterHandle runningLimiter = kInvalidLimiter",
+   "type": "LimiterHandle",
+   "default": "kInvalidLimiter",
+   "source": "tests/cpp/headers/loom.h:2114",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.waitingOn",
+   "kind": "member",
+   "name": "loom::DebugThread.waitingOn",
+   "brief": "The innermost WaitFor or TryWaitFor this thread is in, and for how long.",
+   "signature": "CounterHandle waitingOn = kInvalidCounter",
+   "type": "CounterHandle",
+   "default": "kInvalidCounter",
+   "source": "tests/cpp/headers/loom.h:2116",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.waitingSeconds",
+   "kind": "member",
+   "name": "loom::DebugThread.waitingSeconds",
+   "signature": "double waitingSeconds = 0.0",
+   "type": "double",
+   "default": "0.0",
+   "source": "tests/cpp/headers/loom.h:2117",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.waitingRegion",
+   "kind": "member",
+   "name": "loom::DebugThread.waitingRegion",
+   "brief": "the Isolated region that wait is in (0 none)",
+   "signature": "uint32_t waitingRegion = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2118",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugThread.region",
+   "kind": "member",
+   "name": "loom::DebugThread.region",
+   "brief": "The Isolated region it is in (0 none): a wait here runs only that region's tasks.",
+   "body": "Inside a task, the task's own region.",
+   "signature": "uint32_t region = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2121",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugCounter",
+   "kind": "type",
+   "name": "loom::DebugCounter",
+   "signature": "struct DebugCounter",
+   "source": "tests/cpp/headers/loom.h:2124",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.handle",
+   "kind": "member",
+   "name": "loom::DebugCounter.handle",
+   "signature": "CounterHandle handle = kInvalidCounter",
+   "type": "CounterHandle",
+   "default": "kInvalidCounter",
+   "source": "tests/cpp/headers/loom.h:2126",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.count",
+   "kind": "member",
+   "name": "loom::DebugCounter.count",
+   "signature": "int count = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2127",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.cancelled",
+   "kind": "member",
+   "name": "loom::DebugCounter.cancelled",
+   "signature": "bool cancelled = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2128",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.failed",
+   "kind": "member",
+   "name": "loom::DebugCounter.failed",
+   "brief": "a task signalling it threw",
+   "signature": "bool failed = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2129",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.busy",
+   "kind": "member",
+   "name": "loom::DebugCounter.busy",
+   "brief": "its lock was held throughout: waiting and sleepers unread",
+   "signature": "bool busy = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2130",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.waiting",
+   "kind": "member",
+   "name": "loom::DebugCounter.waiting",
+   "brief": "tasks waiting for it to reach zero (the first 64)",
+   "signature": "std::vector<DebugTask> waiting",
+   "type": "std::vector<DebugTask>",
+   "source": "tests/cpp/headers/loom.h:2131",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.waitingTotal",
+   "kind": "member",
+   "name": "loom::DebugCounter.waitingTotal",
+   "signature": "int waitingTotal = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2132",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugCounter.sleepers",
+   "kind": "member",
+   "name": "loom::DebugCounter.sleepers",
+   "brief": "thread indices asleep in a wait on it",
+   "signature": "std::vector<int> sleepers",
+   "type": "std::vector<int>",
+   "source": "tests/cpp/headers/loom.h:2133",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugLimiter",
+   "kind": "type",
+   "name": "loom::DebugLimiter",
+   "signature": "struct DebugLimiter",
+   "source": "tests/cpp/headers/loom.h:2136",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.handle",
+   "kind": "member",
+   "name": "loom::DebugLimiter.handle",
+   "signature": "LimiterHandle handle = kInvalidLimiter",
+   "type": "LimiterHandle",
+   "default": "kInvalidLimiter",
+   "source": "tests/cpp/headers/loom.h:2138",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.limit",
+   "kind": "member",
+   "name": "loom::DebugLimiter.limit",
+   "signature": "uint32_t limit = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2139",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.held",
+   "kind": "member",
+   "name": "loom::DebugLimiter.held",
+   "signature": "uint32_t held = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2140",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.busy",
+   "kind": "member",
+   "name": "loom::DebugLimiter.busy",
+   "signature": "bool busy = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2141",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.waiting",
+   "kind": "member",
+   "name": "loom::DebugLimiter.waiting",
+   "brief": "tasks waiting for a unit (the first 64)",
+   "signature": "std::vector<DebugTask> waiting",
+   "type": "std::vector<DebugTask>",
+   "source": "tests/cpp/headers/loom.h:2142",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugLimiter.waitingTotal",
+   "kind": "member",
+   "name": "loom::DebugLimiter.waitingTotal",
+   "signature": "int waitingTotal = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2143",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugRegion",
+   "kind": "type",
+   "name": "loom::DebugRegion",
+   "brief": "An Isolated region that a thread is in or that has tasks queued.",
+   "body": "Only the\nqueues read under a lock are counted: a worker's own deque is not, so a\nregion's tasks queued there are missing. The counts are queue entries: the\ntasks of one Submit of a span may share an entry.",
+   "signature": "struct DebugRegion",
+   "source": "tests/cpp/headers/loom.h:2150",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugRegion.region",
+   "kind": "member",
+   "name": "loom::DebugRegion.region",
+   "signature": "uint32_t region = 0",
+   "type": "uint32_t",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2152",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugRegion.threads",
+   "kind": "member",
+   "name": "loom::DebugRegion.threads",
+   "brief": "thread indices in the region now",
+   "signature": "std::vector<int> threads",
+   "type": "std::vector<int>",
+   "source": "tests/cpp/headers/loom.h:2153",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugRegion.mainQueued",
+   "kind": "member",
+   "name": "loom::DebugRegion.mainQueued",
+   "brief": "in the main thread's queue",
+   "signature": "int mainQueued = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2154",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugRegion.dedicatedQueued",
+   "kind": "member",
+   "name": "loom::DebugRegion.dedicatedQueued",
+   "brief": "in the dedicated threads' queues",
+   "signature": "int dedicatedQueued = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2155",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugRegion.sharedQueued",
+   "kind": "member",
+   "name": "loom::DebugRegion.sharedQueued",
+   "brief": "in the queue the workers share",
+   "signature": "int sharedQueued = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2156",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::DebugState",
+   "kind": "type",
+   "name": "loom::DebugState",
+   "signature": "struct DebugState",
+   "source": "tests/cpp/headers/loom.h:2159",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.threads",
+   "kind": "member",
+   "name": "loom::DebugState.threads",
+   "brief": "the main thread first",
+   "signature": "std::vector<DebugThread> threads",
+   "type": "std::vector<DebugThread>",
+   "source": "tests/cpp/headers/loom.h:2161",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.counters",
+   "kind": "member",
+   "name": "loom::DebugState.counters",
+   "signature": "std::vector<DebugCounter> counters",
+   "type": "std::vector<DebugCounter>",
+   "source": "tests/cpp/headers/loom.h:2162",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.limiters",
+   "kind": "member",
+   "name": "loom::DebugState.limiters",
+   "signature": "std::vector<DebugLimiter> limiters",
+   "type": "std::vector<DebugLimiter>",
+   "source": "tests/cpp/headers/loom.h:2163",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.regions",
+   "kind": "member",
+   "name": "loom::DebugState.regions",
+   "brief": "in order of region number",
+   "signature": "std::vector<DebugRegion> regions",
+   "type": "std::vector<DebugRegion>",
+   "source": "tests/cpp/headers/loom.h:2164",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.liveTasks",
+   "kind": "member",
+   "name": "loom::DebugState.liveTasks",
+   "signature": "int liveTasks = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2165",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.queueDepth",
+   "kind": "member",
+   "name": "loom::DebugState.queueDepth",
+   "brief": "in the AnyWorker queues (every priority)",
+   "signature": "int queueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2166",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.highQueueDepth",
+   "kind": "member",
+   "name": "loom::DebugState.highQueueDepth",
+   "signature": "int highQueueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2167",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.lowQueueDepth",
+   "kind": "member",
+   "name": "loom::DebugState.lowQueueDepth",
+   "signature": "int lowQueueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2168",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.mainQueueDepth",
+   "kind": "member",
+   "name": "loom::DebugState.mainQueueDepth",
+   "brief": "waiting for the main thread to pump or wait",
+   "signature": "int mainQueueDepth = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2169",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.busy",
+   "kind": "member",
+   "name": "loom::DebugState.busy",
+   "brief": "some table could not be read at all",
+   "signature": "bool busy = false",
+   "type": "bool",
+   "default": "false",
+   "source": "tests/cpp/headers/loom.h:2170",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::DebugState.threadRecords",
+   "kind": "member",
+   "name": "loom::DebugState.threadRecords",
+   "brief": "False when loom was built with LOOM_NO_THREAD_RECORDS (CMake: LOOM_THREAD_RECORDS=OFF), which leaves out what each thread is running, waiting on and isolated in: those DebugThread fields stay empty, and so do the regions' thread lists.",
+   "signature": "bool threadRecords = true",
+   "type": "bool",
+   "default": "true",
+   "source": "tests/cpp/headers/loom.h:2175",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::TaskNameFn",
+   "kind": "type",
+   "name": "loom::TaskNameFn",
+   "signature": "using TaskNameFn = const char* (*)(uint32_t nameId)",
+   "type": "const char* (*)(uint32_t nameId)",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:2178",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CaptureDebugState",
+   "kind": "function",
+   "name": "loom::CaptureDebugState",
+   "signature": "DebugState CaptureDebugState()",
+   "source": "tests/cpp/headers/loom.h:2180",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::FormatDebugState",
+   "kind": "function",
+   "name": "loom::FormatDebugState",
+   "signature": "std::string FormatDebugState(const DebugState&, TaskNameFn nameOf = nullptr)",
+   "source": "tests/cpp/headers/loom.h:2181",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::DebugDump",
+   "kind": "function",
+   "name": "loom::DebugDump",
+   "brief": "both of the above",
+   "signature": "std::string DebugDump(TaskNameFn nameOf = nullptr)",
+   "source": "tests/cpp/headers/loom.h:2182",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ParkedThread",
+   "kind": "type",
+   "name": "loom::ParkedThread",
+   "brief": "---- Parking ---------------------------------------------------------------- Stops every pool thread (the workers, the dedicated threads, the lanes) at a known point: each finishes its current task, records its own stack and blocks at its loop top until UnparkAll.",
+   "body": "Queued tasks stay queued; the\ncaller keeps running. ParkAll returns true once every worker and every\ndedicated thread registered at that moment has parked, and each\nparticipant has checked in. It returns false, with every thread released\nagain, when one did not within `timeoutMs` (a long task). One park at a\ntime, and not from a pool thread (it would wait for itself): either\nasserts, and returns false without touching the park in effect.\nA dedicated thread unregistered while parked leaves the park to exit once\nnothing is addressed to it; a task still addressed to it runs only after\nUnparkAll, so the unregister waits until then, and from the thread that\ncalled ParkAll it would wait for good. Shutdown ends a park still in effect.",
+   "signature": "struct ParkedThread",
+   "source": "tests/cpp/headers/loom.h:2198",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ParkedThread.index",
+   "kind": "member",
+   "name": "loom::ParkedThread.index",
+   "signature": "int index = 0",
+   "type": "int",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2200",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ParkedThread.name",
+   "kind": "member",
+   "name": "loom::ParkedThread.name",
+   "signature": "std::string name",
+   "type": "std::string",
+   "source": "tests/cpp/headers/loom.h:2201",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ParkedThread.osThreadId",
+   "kind": "member",
+   "name": "loom::ParkedThread.osThreadId",
+   "brief": "the kernel tid (/proc/self/task/<tid>)",
+   "signature": "long osThreadId = 0",
+   "type": "long",
+   "default": "0",
+   "source": "tests/cpp/headers/loom.h:2202",
+   "plugin": "golden"
+  },
+  {
+   "id": "member:loom::ParkedThread.returnAddresses",
+   "kind": "member",
+   "name": "loom::ParkedThread.returnAddresses",
+   "brief": "innermost first",
+   "signature": "std::vector<uintptr_t> returnAddresses",
+   "type": "std::vector<uintptr_t>",
+   "source": "tests/cpp/headers/loom.h:2203",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParkAll",
+   "kind": "function",
+   "name": "loom::ParkAll",
+   "signature": "bool ParkAll(uint32_t timeoutMs)",
+   "source": "tests/cpp/headers/loom.h:2205",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::UnparkAll",
+   "kind": "function",
+   "name": "loom::UnparkAll",
+   "signature": "void UnparkAll()",
+   "source": "tests/cpp/headers/loom.h:2206",
+   "plugin": "golden"
+  },
+  {
+   "id": "type:loom::ParkWakeFn",
+   "kind": "type",
+   "name": "loom::ParkWakeFn",
+   "brief": "A thread outside the pool that runs engine code (the hot-reload listener, the profiler writer) joins the park as a participant: ParkAll calls its `wake` (from the requesting thread) so it reaches its known wait point, where it calls ParkPoint.",
+   "body": "Only participants call ParkPoint: their\ncheck-ins are counted, not told apart. Unregistering a participant waits\nfor a `wake` call in flight, so `user` may be freed once it returns.\n`wake` must not throw: if it does, the program ends, saying so.\nNo-ops with no active pool.",
+   "signature": "using ParkWakeFn = void (*)(void* user)",
+   "type": "void (*)(void* user)",
+   "flags": [
+    "Alias"
+   ],
+   "source": "tests/cpp/headers/loom.h:2215",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::RegisterParkParticipant",
+   "kind": "function",
+   "name": "loom::RegisterParkParticipant",
+   "signature": "int RegisterParkParticipant(ParkWakeFn wake, void* user)",
+   "source": "tests/cpp/headers/loom.h:2216",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::UnregisterParkParticipant",
+   "kind": "function",
+   "name": "loom::UnregisterParkParticipant",
+   "signature": "void UnregisterParkParticipant(int id)",
+   "source": "tests/cpp/headers/loom.h:2217",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::IsParkRequested",
+   "kind": "function",
+   "name": "loom::IsParkRequested",
+   "signature": "bool IsParkRequested()",
+   "source": "tests/cpp/headers/loom.h:2218",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParkPoint",
+   "kind": "function",
+   "name": "loom::ParkPoint",
+   "signature": "void ParkPoint(const char* name)",
+   "source": "tests/cpp/headers/loom.h:2219",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::ParkedThreads",
+   "kind": "function",
+   "name": "loom::ParkedThreads",
+   "brief": "Valid between a successful ParkAll and UnparkAll.",
+   "signature": "std::vector<ParkedThread> ParkedThreads()",
+   "source": "tests/cpp/headers/loom.h:2221",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CaptureReturnAddresses",
+   "kind": "function",
+   "name": "loom::CaptureReturnAddresses",
+   "brief": "The calling thread's return addresses, innermost first: a frame-pointer walk bounded by the thread's stack (every dev TU keeps frame pointers).",
+   "signature": "void CaptureReturnAddresses(std::vector<uintptr_t>& out, size_t max = 256)",
+   "source": "tests/cpp/headers/loom.h:2224",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::CurrentOsThreadId",
+   "kind": "function",
+   "name": "loom::CurrentOsThreadId",
+   "signature": "long CurrentOsThreadId()",
+   "source": "tests/cpp/headers/loom.h:2225",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::HasActivePool",
+   "kind": "function",
+   "name": "loom::HasActivePool",
+   "signature": "bool HasActivePool()",
+   "source": "tests/cpp/headers/loom.h:2232",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::LiveTaskCount",
+   "kind": "function",
+   "name": "loom::LiveTaskCount",
+   "brief": "Tasks submitted and not yet finished.",
+   "body": "A task counts until its bookkeeping\nis done, which can be a moment after the work it was waited for (an\nautomatically chunked ParallelFor counts items, not tasks).",
+   "signature": "int LiveTaskCount()",
+   "source": "tests/cpp/headers/loom.h:2236",
+   "plugin": "golden"
+  },
+  {
+   "id": "function:loom::PendingTaskCount",
+   "kind": "function",
+   "name": "loom::PendingTaskCount",
+   "brief": "Queue entries not yet started (a batch's group of up to 32 tasks counts once), across the pool's queues.",
+   "signature": "int PendingTaskCount()",
+   "source": "tests/cpp/headers/loom.h:2239",
+   "plugin": "golden"
+  }
+ ]
+}

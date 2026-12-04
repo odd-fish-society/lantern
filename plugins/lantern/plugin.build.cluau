@@ -3,6 +3,8 @@
 //   lantern/code   the tokenizers (code/include/lantern/Code.h): syntax
 //                  colouring for a code editor, a document view and the site;
 //                  no dependencies
+//   lantern/cpp    the C++ producer: the house-style header scanner
+//                  (cpp/include/lantern/Cpp.h), entries for the doc model
 //   lantern/core   the Markdown parser, the doc model and the HTML renderer
 //                  (core/include/lantern/); RapidJSON is private to it: no
 //                  public header includes it
@@ -27,6 +29,15 @@ module "core" {
     public_includes = { "../../core/include" },
     private_includes = { "../../core/src" },
     deps = { private = { "rapidjson/rapidjson", "lantern/code" } },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+    cpp_std = "c++20",
+}
+
+module "cpp" {
+    sources = glob("../../cpp/src/*.cpp"),
+    public_includes = { "../../cpp/include" },
+    deps = { public = { "lantern/core" } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,
     cpp_std = "c++20",

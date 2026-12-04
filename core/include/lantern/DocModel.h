@@ -68,11 +68,12 @@ namespace lantern::doc {
 		bool TopLevel = false;
 	};
 
-	// A table column: its header, and what a row shows - `link` ([[id|display
-	// name]]), `link-name` ([[id|name]]), `link-short` ([[id|the name after its
-	// last '.']]), `link-signature` ([[id|signature or name]]), `name` (the
-	// display name), `type`, `default`, `value` (the default as written),
-	// `brief`, `chord`, `first-flag`.
+	// A table column: its header, and what a row shows - `link` (a link
+	// labelled with the display name), `link-name` (labelled with the name),
+	// `link-short` (with the name after its last '.'), `link-signature` (with
+	// the signature, else the name), `name` (the display name), `type`,
+	// `default`, `value` (the default as written), `brief`, `chord`,
+	// `first-flag`.
 	struct Column
 	{
 		std::string Header;
@@ -120,7 +121,7 @@ namespace lantern::doc {
 		std::string Folder;              // its pages' folder in a site (default: the id)
 		bool Page = false;               // a manual page: its title, then its body
 		bool Child = false;              // `<kind>:<Owner>.<name>`, listed on its owner's page
-		std::vector<std::string> Owners; // its owner's kinds: "*Label* of [[owner]]"
+		std::vector<std::string> Owners; // its owner's kinds: the kind line links the owner
 		bool Short = false;              // shown by the name after its last '.'
 		std::vector<Variant> Variants;
 		bool HasSignature = false;       // the signature as a fenced block

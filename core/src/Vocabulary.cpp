@@ -262,7 +262,10 @@ namespace lantern::doc {
 		constexpr const char* kGeneral = R"({
 "kinds": [
  {"id": "page", "label": "Manual", "folder": "manual", "page": true, "search": 400, "brief": "never"},
- {"id": "module", "label": "Module", "search": 200},
+ {"id": "module", "label": "Module", "search": 200,
+  "sections": [{"title": "Functions", "select": [{"kind": "export"}], "columns": [{"header": "Name", "value": "link-short"}, {"header": "Description", "value": "brief"}]}]},
+ {"id": "export", "label": "Function", "child": true, "owners": ["module"], "short": true, "signature": "", "search": 100,
+  "facts": [{"label": "Type", "value": "type"}]},
  {"id": "namespace", "label": "Namespace", "search": 100},
  {"id": "type", "label": "Type", "search": 300, "facts": [{"label": "Type", "value": "type"}],
   "sections": [

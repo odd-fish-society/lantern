@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern build - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-build">lantern build</h1>
+<p><em>Command</em></p>
+<pre><code>lantern build</code></pre>
+<p>a database from the project's pages, fragments and producers</p>
+<h2 id="options">Options</h2>
+<div class="table-wrap"><table>
+<tr><th>Option</th><th>Description</th></tr>
+<tr><td><a href="../option/lantern~20build.--project.html">--project &lt;file&gt;</a></td><td>the project's docs.cluau (default ./docs.cluau)</td></tr>
+<tr><td><a href="../option/lantern~20build.--set.html">--set &lt;name=value&gt;</a></td><td>a value the project reads with lantern.var; repeatable</td></tr>
+<tr><td><a href="../option/lantern~20build.--out.html">--out &lt;file&gt;</a></td><td>the database to write (default &lt;project&gt;.docs.json)</td></tr>
+<tr><td><a href="../option/lantern~20build.--plugin.html">--plugin &lt;name&gt;</a></td><td>build from the named inputs alone (a cook's form): the database's plugin</td></tr>
+<tr><td><a href="../option/lantern~20build.--fragment.html">--fragment &lt;file&gt;</a></td><td>a docs.json fragment to merge; repeatable</td></tr>
+<tr><td><a href="../option/lantern~20build.--sections.html">--sections &lt;file&gt;</a></td><td>the manual's sections (a _sections.json)</td></tr>
+<tr><td><a href="../option/lantern~20build.--dep.html">--dep &lt;file&gt;</a></td><td>a database the links may resolve in; repeatable</td></tr>
+<tr><td><a href="../option/lantern~20build.--build.html">--build &lt;text&gt;</a></td><td>the build the database records</td></tr>
+<tr><td><a href="../option/lantern~20build.--commit.html">--commit &lt;sha&gt;</a></td><td>the commit the database records (a project's build reads git's HEAD)</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

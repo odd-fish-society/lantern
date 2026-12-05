@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@lantern/project - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-project">@lantern/project</h1>
+<p><em>Module</em></p>
+<p>require(&quot;@lantern/project&quot;): what a project's docs.cluau uses.</p>
+<p>const lantern = require(&quot;@lantern/project&quot;) const project = lantern.project(&quot;loom&quot;, { title = &quot;loom&quot; }) project:sections({ { id = &quot;guide&quot;, title = &quot;Guide&quot; } }) project:pages(&quot;docs/**/*.md&quot;)</p>
+<p>The file declares; the commands (<code>lantern build</code>, <code>check</code>, <code>render</code>) run it from its own directory and then do the work. Paths are relative to that directory.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40lantern~2Fproject.generalVocabulary.html">generalVocabulary</a></td><td>Lantern's general vocabulary, as a project starts from it.</td></tr>
+<tr><td><a href="../export/~40lantern~2Fproject.vocabularyJson.html">vocabularyJson</a></td><td>The project's vocabulary as the database's JSON form.</td></tr>
+<tr><td><a href="../export/~40lantern~2Fproject.project.html">project</a></td><td>Declares the project; a docs.cluau declares one.</td></tr>
+<tr><td><a href="../export/~40lantern~2Fproject.var.html">var</a></td><td>A value given on the command line (<code>--set name=value</code>), else <code>default</code>.</td></tr>
+<tr><td><a href="../export/~40lantern~2Fproject.versionFrom.html">versionFrom</a></td><td>The first <code>major.minor.patch</code> in a file (a version header, a CHANGELOG): a project's version from where it is kept.</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

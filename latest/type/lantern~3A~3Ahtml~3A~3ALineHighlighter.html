@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern::html::LineHighlighter - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-html-linehighlighter">lantern::html::LineHighlighter</h1>
+<p><em>Type</em></p>
+<p>Colours one line of a code block, appending its runs in order.</p>
+<p><code>state</code> carries a construct across lines (a long comment or string): 0 at a block's first line, then whatever the previous line returned.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th></th></tr>
+<tr><td>Type</td><td><code>std::function&lt;uint32_t(std::string_view line, uint32_t state, std::vector&lt;Span&gt;&amp; spans)&gt;</code></td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home - Lantern</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="manual/getting-started.html">Getting started</a>
+    <a href="manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="manual/docs-cluau.html">The project file</a>
+    <a href="manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="manual/projects.html">Projects, combinations and publishing</a>
+    <a href="manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="index/types.html">Types</a>
+    <a href="index/functions.html">Functions</a>
+    <a href="index/modules.html">Modules</a>
+    <a href="index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-documentation">Lantern documentation</h1>
+<p>Lantern reads the docs a project writes where it writes them - comment blocks above its declarations, Markdown pages beside its code - into one database, checks it, and renders it as a static site or in an application's own help panel.</p>
+<h2 id="guide">Guide</h2>
+<ul>
+<li><a href="manual/getting-started.html">Getting started</a> - Lantern turns the docs a project already writes - comment blocks above its declarations, Markdown pages beside its code - into one database, checks it, and renders it as a static site.
+</li>
+<li><a href="manual/writing.html">Writing docs</a> - A declaration's doc is the comment block right above it, with no blank line between.
+</li>
+</ul>
+<h2 id="in-depth">In depth</h2>
+<ul>
+<li><a href="manual/docs-cluau.html">The project file</a> - <code>docs.cluau</code> is a cluau script that declares a project; the commands run it from its directory, then do their work.
+</li>
+<li><a href="manual/vocabulary.html">Kinds and the vocabulary</a> - What a kind of entry is called, where its pages go, what its page shows and which index pages list it is data: the project's <strong>vocabulary</strong>.
+</li>
+<li><a href="manual/projects.html">Projects, combinations and publishing</a> - An id is <code>&lt;kind&gt;:&lt;qualified name&gt;</code> inside its project (<code>type:loom::Pool</code>) and <code>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</code> from outside it (<code>loom/type:loom::Pool</code>).
+</li>
+<li><a href="manual/embedding.html">The C++ core</a> - An application shows the same pages as the site through Lantern's C++ libraries (Kiln: include Lantern's workspace; RapidJSON is the only dependency):
+</li>
+</ul>
+<h2 id="reference">Reference</h2>
+<ul>
+<li><a href="index/types.html">Types</a>
+</li>
+<li><a href="index/functions.html">Functions</a>
+</li>
+<li><a href="index/modules.html">Modules</a>
+</li>
+<li><a href="index/commands.html">Commands</a>
+</li>
+</ul>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "";</script>
+<script src="search.js"></script>
+</body>
+</html>

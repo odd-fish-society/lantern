@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern::doc::Entry - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-doc-entry">lantern::doc::Entry</h1>
+<p><em>Type</em></p>
+<p><em>No description yet.</em></p>
+<h2 id="members">Members</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Type</th><th>Description</th></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Id.html">Id</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Kind.html">Kind</a></td><td><code>std::string</code></td><td>a kind of the project's vocabulary: type, member, function, cvar, ...</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Name.html">Name</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Brief.html">Brief</a></td><td><code>std::string</code></td><td>the first sentence (tooltips, completion, search)</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Body.html">Body</a></td><td><code>std::string</code></td><td>the rest, Markdown</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Signature.html">Signature</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Type.html">Type</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Default.html">Default</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Range.html">Range</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Flags.html">Flags</a></td><td><code>std::vector&lt;std::string&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.SeeAlso.html">SeeAlso</a></td><td><code>std::vector&lt;std::string&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Deprecated.html">Deprecated</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Source.html">Source</a></td><td><code>std::string</code></td><td>path:line</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Plugin.html">Plugin</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Section.html">Section</a></td><td><code>std::string</code></td><td>a manual page's section id</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Order.html">Order</a></td><td><code>int</code></td><td>a manual page's place in its section</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AEntry.Project.html">Project</a></td><td><code>std::string</code></td><td>set by Database::AddFile (not written per entry)</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

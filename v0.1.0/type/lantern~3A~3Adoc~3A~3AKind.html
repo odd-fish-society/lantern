@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern::doc::Kind - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-doc-kind">lantern::doc::Kind</h1>
+<p><em>Type</em></p>
+<p><em>No description yet.</em></p>
+<h2 id="members">Members</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Type</th><th>Description</th></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Id.html">Id</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Label.html">Label</a></td><td><code>std::string</code></td><td>&quot;Console variable&quot;</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Folder.html">Folder</a></td><td><code>std::string</code></td><td>its pages' folder in a site (default: the id)</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Page.html">Page</a></td><td><code>bool</code></td><td>a manual page: its title, then its body</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Child.html">Child</a></td><td><code>bool</code></td><td><code>&lt;kind&gt;:&lt;Owner&gt;.&lt;name&gt;</code>, listed on its owner's page</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Owners.html">Owners</a></td><td><code>std::vector&lt;std::string&gt;</code></td><td>its owner's kinds: the kind line links the owner</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Short.html">Short</a></td><td><code>bool</code></td><td>shown by the name after its last '.'</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Variants.html">Variants</a></td><td><code>std::vector&lt;Variant&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.HasSignature.html">HasSignature</a></td><td><code>bool</code></td><td>the signature as a fenced block</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.SignatureLanguage.html">SignatureLanguage</a></td><td><code>std::string</code></td><td>the fence's language (&quot;&quot; for none)</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Facts.html">Facts</a></td><td><code>std::vector&lt;Fact&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Sections.html">Sections</a></td><td><code>std::vector&lt;ChildSection&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.TypeValuesKind.html">TypeValuesKind</a></td><td><code>std::string</code></td><td>an entry whose Type names one of these lists its values</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.TypeValuesTitle.html">TypeValuesTitle</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.TypeValuesColumns.html">TypeValuesColumns</a></td><td><code>std::vector&lt;Column&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Search.html">Search</a></td><td><code>int</code></td><td>the search ranking's boost</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.Brief.html">Brief</a></td><td><code>std::string</code></td><td>coverage: &quot;always&quot;, &quot;never&quot;, or &quot;flags&quot; (any of BriefFlags)</td></tr>
+<tr><td><a href="../member/lantern~3A~3Adoc~3A~3AKind.BriefFlags.html">BriefFlags</a></td><td><code>std::vector&lt;std::string&gt;</code></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

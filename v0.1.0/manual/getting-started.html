@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html" class="current">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="getting-started">Getting started</h1>
+<p>Lantern turns the docs a project already writes - comment blocks above its declarations, Markdown pages beside its code - into one database, checks it, and renders it as a static site. An application can show the same pages in its own help panel through Lantern's C++ core, so the site and the panel never disagree.</p>
+<h2 id="install">Install</h2>
+<p>Download a release for Linux (x86-64) and put <code>lantern</code> on your <code>PATH</code>:</p>
+<pre><code>curl -fsSL https://github.com/odd-fish-society/lantern/releases/download/v0.1.0/lantern-v0.1.0-linux-x86_64.tar.gz | tar -xz
+./lantern-v0.1.0-linux-x86_64/lantern version</code></pre>
+<p>In GitHub Actions, <code>odd-fish-society/lantern/.github/actions/setup-lantern</code> installs it (see <a href="../manual/projects.html#publishing">Projects, combinations and publishing</a>).</p>
+<h2 id="a-first-project">A first project</h2>
+<pre><code>lantern init mylib
+lantern render --serve</code></pre>
+<p><code>init</code> writes <code>docs.cluau</code> (the project file) and <code>docs/manual/intro.md</code> (a first page); <code>render --serve</code> builds the site into <code>site/</code> and serves it at http://127.0.0.1:8040/.</p>
+<p>A project file names what the docs are made of. A C++ library documenting its public headers:</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> lantern <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@lantern/project&quot;</span><span class="tk-operator">)</span>
+
+<span class="tk-keyword">const</span> project <span class="tk-operator">=</span> lantern<span class="tk-operator">.</span><span class="tk-function">project</span><span class="tk-operator">(</span><span class="tk-string">&quot;mylib&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span>
+    title <span class="tk-operator">=</span> <span class="tk-string">&quot;mylib&quot;</span><span class="tk-operator">,</span>
+    version <span class="tk-operator">=</span> lantern<span class="tk-operator">.</span><span class="tk-function">versionFrom</span><span class="tk-operator">(</span><span class="tk-string">&quot;include/mylib/version.h&quot;</span><span class="tk-operator">)</span><span class="tk-operator">,</span>
+    intro <span class="tk-operator">=</span> <span class="tk-string">&quot;What mylib is, in a sentence.&quot;</span><span class="tk-operator">,</span>
+<span class="tk-operator">}</span><span class="tk-operator">)</span>
+project<span class="tk-operator">:</span><span class="tk-function">sections</span><span class="tk-operator">(</span><span class="tk-operator">{</span> <span class="tk-operator">{</span> id <span class="tk-operator">=</span> <span class="tk-string">&quot;guide&quot;</span><span class="tk-operator">,</span> title <span class="tk-operator">=</span> <span class="tk-string">&quot;Guide&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> id <span class="tk-operator">=</span> <span class="tk-string">&quot;reference&quot;</span><span class="tk-operator">,</span> title <span class="tk-operator">=</span> <span class="tk-string">&quot;Reference&quot;</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+project<span class="tk-operator">:</span><span class="tk-function">pages</span><span class="tk-operator">(</span><span class="tk-string">&quot;docs/manual/**/*.md&quot;</span><span class="tk-operator">)</span>
+project<span class="tk-operator">:</span><span class="tk-function">cpp</span><span class="tk-operator">(</span><span class="tk-operator">{</span> headers <span class="tk-operator">=</span> <span class="tk-string">&quot;include/mylib/**/*.h&quot;</span><span class="tk-operator">,</span> plain <span class="tk-operator">=</span> <span class="tk-literal">true</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+project<span class="tk-operator">:</span><span class="tk-function">coverage</span><span class="tk-operator">(</span><span class="tk-operator">{</span> baseline <span class="tk-operator">=</span> <span class="tk-string">&quot;docs/coverage.baseline.txt&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span></code></pre>
+<p><a href="../manual/docs-cluau.html">The project file</a> lists everything a project file declares.</p>
+<h2 id="the-commands">The commands</h2>
+<div class="table-wrap"><table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td><code>lantern build</code></td><td>writes the project's database (<code>&lt;name&gt;.docs.json</code>)</td></tr>
+<tr><td><code>lantern check</code></td><td>the gate: every link resolves, every page reads, every entry that needs a brief has one (or is in the baseline), and the project's own rules hold</td></tr>
+<tr><td><code>lantern render</code></td><td>writes the static site (<code>--serve</code> serves it)</td></tr>
+<tr><td><code>lantern serve</code></td><td>serves a rendered site</td></tr>
+<tr><td><code>lantern combine</code></td><td>checks several projects' databases as one</td></tr>
+<tr><td><code>lantern init</code></td><td>starts a project</td></tr>
+<tr><td><code>lantern vocabulary</code></td><td>prints the project's kinds and index pages as JSON</td></tr>
+</table></div>
+<p><code>lantern &lt;command&gt; --help</code> lists a command's options. Every command runs the project file from its own directory: paths in it are relative to it.</p>
+<h2 id="the-coverage-gate">The coverage gate</h2>
+<p><code>lantern check --init-baseline</code> writes the list of ids that have no brief yet; from then on <code>lantern check</code> fails on a new undocumented id and on a row that is documented now. The baseline only shrinks: <code>--prune</code> drops the documented rows and never adds one.</p>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

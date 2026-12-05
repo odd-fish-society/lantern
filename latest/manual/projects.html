@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects, combinations and publishing - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html" class="current">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="projects-combinations-and-publishing">Projects, combinations and publishing</h1>
+<h2 id="ids">Ids</h2>
+<p>An id is <code>&lt;kind&gt;:&lt;qualified name&gt;</code> inside its project (<code>type:loom::Pool</code>) and <code>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</code> from outside it (<code>loom/type:loom::Pool</code>). A database records its project, its version, its commit and the projects its links reach, at the versions it was built against.</p>
+<h2 id="combinations">Combinations</h2>
+<p>Several projects' databases make one site: <code>lantern render a.json b.json</code> puts the first project at the root and each other one under its own folder, with a home page and a sidebar per project and a list of the projects. <code>lantern combine a.json b.json</code> checks the combination: a link into a project it leaves out fails, and so does a link to an id the included version lacks (the error names the version the link was made against).</p>
+<p><code>lantern build</code> and <code>check</code> leave a link into a project no <code>--dep</code> brings to the combination, so each project builds alone.</p>
+<h2 id="publishing">Publishing</h2>
+<p>A release workflow builds the site and the database, attaches the database to the release (<code>&lt;project&gt;-&lt;version&gt;.docs.json</code>) and publishes the site to the repository's GitHub Pages, under the version and as <code>latest</code>:</p>
+<pre><code class="language-yaml">- uses: odd-fish-society/lantern/.github/actions/setup-lantern@v0.1.0
+  with:
+    version: 0.1.0
+- run: |
+    lantern check
+    lantern build --out &quot;dist/mylib-$TAG.docs.json&quot;
+    lantern render --out site
+- uses: odd-fish-society/lantern/.github/actions/publish-site@v0.1.0
+  with:
+    site: site
+    version: ${{ env.TAG }}</code></pre>
+<p>The repository's Pages setting serves the <code>gh-pages</code> branch.</p>
+<h2 id="linked-from">Linked from</h2>
+<ul>
+<li><a href="../manual/getting-started.html">Getting started</a>
+</li>
+<li><a href="../manual/writing.html">Writing docs</a>
+</li>
+</ul>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

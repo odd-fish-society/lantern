@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html" class="current">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="types">Types</h1>
+<h2 id="types-1">Types</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../type/~40lantern~2Fbuild.Inputs.html">@lantern/build.Inputs</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fcheck.CheckOptions.html">@lantern/check.CheckOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.CommandsSpec.html">@lantern/project.CommandsSpec</a></td><td>The command producer: a CLI's help text, read as its commands and their options.</td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Coverage.html">@lantern/project.Coverage</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.CppSpec.html">@lantern/project.CppSpec</a></td><td>The C++ producer: public headers in the house style.</td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Entry.html">@lantern/project.Entry</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.FooterInfo.html">@lantern/project.FooterInfo</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Options.html">@lantern/project.Options</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Producer.html">@lantern/project.Producer</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Project.html">@lantern/project.Project</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.ScriptSpec.html">@lantern/project.ScriptSpec</a></td><td>The script producers: cluau classes, modules' exports, <code>.d.luau</code> declarations.</td></tr>
+<tr><td><a href="../type/~40lantern~2Fproject.Vocabulary.html">@lantern/project.Vocabulary</a></td><td>The vocabulary's parts, as the database's JSON form has them (the kinds' and index pages' fields: see lantern/DocModel.h).</td></tr>
+<tr><td><a href="../type/~40lantern~2Fsite.SiteOptions.html">@lantern/site.SiteOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40lantern~2Futil.Args.html">@lantern/util.Args</a></td><td>Arguments: <code>--name value</code> pairs, <code>--flag</code>s (the names in <code>flags</code>), and the rest in order.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Acode~3A~3AITokenizer.html">lantern::code::ITokenizer</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Acode~3A~3ALuauTokenizer.html">lantern::code::LuauTokenizer</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Acode~3A~3AToken.html">lantern::code::Token</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Acpp~3A~3AOptions.html">lantern::cpp::Options</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Acpp~3A~3AResult.html">lantern::cpp::Result</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Acpp~3A~3AWarning.html">lantern::cpp::Warning</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AChildSection.html">lantern::doc::ChildSection</a></td><td>A table of an entry's children on its page (&quot;Properties&quot;, &quot;Values&quot;): a child goes to the first section one of whose selects it matches.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AChords.html">lantern::doc::Chords</a></td><td>How a chord expression reads: <code>KeyPrefix</code> then the key's name (renamed through <code>Keys</code>), each modifier token present adds its label, <code>None</code> (a token) or nothing reads as no chord.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AColumn.html">lantern::doc::Column</a></td><td>A table column: its header, and what a row shows - <code>link</code> (a link labelled with the display name), <code>link-name</code> (labelled with the name), <code>link-short</code> (with the name after its last '.'), <code>link-signature</code> (with the signature, else the name), <code>name</code> (the display name), <code>type</code>, <code>default</code>, <code>value</code> (the default as written), <code>brief</code>, <code>chord</code>, <code>first-flag</code>.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AComment.html">lantern::doc::Comment</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ADatabase.html">lantern::doc::Database</a></td><td>The merged entries of several databases.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ADatabaseFile.html">lantern::doc::DatabaseFile</a></td><td>A database: one project's (or one plugin of it's) reference entries and manual pages, its sections and vocabulary, the build it was made by.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AEntry.html">lantern::doc::Entry</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AFact.html">lantern::doc::Fact</a></td><td>A row of an entry's facts table: its label and value - <code>type</code>, <code>default</code>, <code>range</code>, <code>chord</code>, <code>first-flag</code>, <code>script-name</code> (the owner's type label, '.', the short name) or <code>flag-suffix</code> (one row per flag starting with <code>Prefix</code>, the rest of the flag).</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AIndexBlock.html">lantern::doc::IndexBlock</a></td><td>A block of an index page: a heading (or none), the entries it selects, sorted by display name and then by <code>Sort</code> (&quot;name&quot; or &quot;first-flag&quot;), as one table or one per name prefix (<code>Group</code> &quot;prefix&quot;); <code>SkipEmpty</code> leaves out a block with nothing to list.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AIndexPage.html">lantern::doc::IndexPage</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AKind.html">lantern::doc::Kind</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AReach.html">lantern::doc::Reach</a></td><td>A project another one's links reach, at the version they were made against.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ASection.html">lantern::doc::Section</a></td><td>The manual's top-level sections (a <code>_sections.json</code>: <code>{&quot;sections&quot;: [...]}</code>).</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ASelect.html">lantern::doc::Select</a></td><td>Which entries a table or an index lists: of <code>Kind</code>, with <code>Flag</code> (when set), without <code>NoFlag</code> (when set), with a brief (<code>Documented</code>), named without a '.' (<code>TopLevel</code>).</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ATag.html">lantern::doc::Tag</a></td><td>A flag shown on an entry's kind line (&quot; · Replicated&quot;); <code>Text</code> replaces the flag's name, <code>Kinds</code> limits it to those kinds.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ATypeNames.html">lantern::doc::TypeNames</a></td><td>How a type is named on a page: exact names, then templates (<code>prefix</code> ...</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3ATypeNames~3A~3ATemplate.html">lantern::doc::TypeNames::Template</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AVariant.html">lantern::doc::Variant</a></td><td>A flag that changes what a kind is called and shown as: a <code>type</code> with <code>Component</code> is a &quot;Component&quot;, its name without &quot;Component&quot;.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Adoc~3A~3AVocabulary.html">lantern::doc::Vocabulary</a></td><td>A project's words for its entries: its kinds, tags, index pages, and how its types, defaults and chords read.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ahtml~3A~3AAnchorsOf.html">lantern::html::AnchorsOf</a></td><td>The heading anchors of an id's page (md::Outline's), for checking a <code>[[id#anchor]]</code> link.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ahtml~3A~3AHighlighterFor.html">lantern::html::HighlighterFor</a></td><td>The highlighter for a fence's info string (&quot;cluau&quot;, &quot;luau&quot;); an empty function leaves the block plain.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ahtml~3A~3ALineHighlighter.html">lantern::html::LineHighlighter</a></td><td>Colours one line of a code block, appending its runs in order.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ahtml~3A~3ARenderer.html">lantern::html::Renderer</a></td><td>Writes the pages of one site.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ahtml~3A~3ASpan.html">lantern::html::Span</a></td><td>A coloured run of a code line: <code>Class</code> is the CSS class of its span (&quot;tk-keyword&quot;); an empty class leaves the run plain.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3ABlock.html">lantern::md::Block</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3ADiagnostic.html">lantern::md::Diagnostic</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3ADocument.html">lantern::md::Document</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3AHeading.html">lantern::md::Heading</a></td><td>The document's headings in order, at any depth (inside quotes and list items too): what a page's table of contents and its anchors are.</td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3AInline.html">lantern::md::Inline</a></td><td></td></tr>
+<tr><td><a href="../type/lantern~3A~3Amd~3A~3ASlugSet.html">lantern::md::SlugSet</a></td><td>Unique anchors for one document: the first heading of a text gets its Slug, the next ones <code>-1</code>, <code>-2</code>, ...</td></tr>
+<tr><td><a href="../type/lantern~3A~3Ascripts~3A~3AOptions.html">lantern::scripts::Options</a></td><td></td></tr>
+</table></div>
+<h2 id="enumerations">Enumerations</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../enum/lantern~3A~3Acode~3A~3ALuauSyntax.html">lantern::code::LuauSyntax</a></td><td>Luau, or cluau (<code>//</code> and <code>/* */</code> comments, <code>--</code> an operator, <code>let</code> / <code>const</code> / <code>class</code> keywords, <code>@attribute</code>s).</td></tr>
+<tr><td><a href="../enum/lantern~3A~3Acode~3A~3ATokenKind.html">lantern::code::TokenKind</a></td><td></td></tr>
+<tr><td><a href="../enum/lantern~3A~3Amd~3A~3AAlign.html">lantern::md::Align</a></td><td></td></tr>
+<tr><td><a href="../enum/lantern~3A~3Amd~3A~3ABlockKind.html">lantern::md::BlockKind</a></td><td></td></tr>
+<tr><td><a href="../enum/lantern~3A~3Amd~3A~3AInlineKind.html">lantern::md::InlineKind</a></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

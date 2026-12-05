@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@lantern/cli - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-cli">@lantern/cli</h1>
+<p><em>Module</em></p>
+<p>The command line.</p>
+<p>lantern build  [--project &lt;docs.cluau&gt;] [--set name=value]... [--out &lt;db.json&gt;] lantern build  --plugin &lt;name&gt; --out &lt;db.json&gt; [--fragment &lt;docs.json&gt;]... [--sections &lt;json&gt;] [--dep &lt;db.json&gt;]... [--build &lt;text&gt;] &lt;page.md&gt;... lantern check  [--project &lt;docs.cluau&gt;] [--set name=value]... [--prune] [--init-baseline] lantern render [--project &lt;docs.cluau&gt;] [--set name=value]... [--out &lt;dir&gt;] [--serve [--port N]] [&lt;db.json&gt;...] lantern combine &lt;db.json&gt;...       (the default project's first) lantern serve  [--dir &lt;site&gt;] [--port N] lantern init   [&lt;name&gt;] lantern version</p>
+<p>A project is its docs.cluau (<code>--project</code>, else ./docs.cluau): the commands run it from its directory, then build, check or render what it declares. <code>build</code> with <code>--plugin</code> needs no project: it is the form a build system's cook runs, every input named.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40lantern~2Fcli.main.html">main</a></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

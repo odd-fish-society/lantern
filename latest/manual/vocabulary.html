@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinds and the vocabulary - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html" class="current">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="kinds-and-the-vocabulary">Kinds and the vocabulary</h1>
+<p>What a kind of entry is called, where its pages go, what its page shows and which index pages list it is data: the project's <strong>vocabulary</strong>. Every database carries its project's, and every page - in a site or in a help panel - is generated from it. <code>lantern vocabulary</code> prints a project's.</p>
+<h2 id="lantern-s-general-kinds">Lantern's general kinds</h2>
+<p><code>page</code>, <code>module</code> and its <code>export</code>s, <code>namespace</code>, <code>type</code>, <code>class</code>, <code>member</code>, <code>field</code>, <code>method</code>, <code>signal</code>, <code>function</code>, <code>macro</code>, <code>constant</code>, <code>enum</code> and its <code>enumerator</code>s, <code>command</code> and its <code>option</code>s. A project starts from them; <code>project:kind(id, fields)</code> changes a kind's fields or adds a kind, <code>project:kinds(list)</code> replaces the list.</p>
+<h2 id="a-kind-s-fields">A kind's fields</h2>
+<div class="table-wrap"><table>
+<tr><th>Field</th><th>Is</th></tr>
+<tr><td><code>id</code>, <code>label</code></td><td>the kind and what it is called (&quot;Console variable&quot;)</td></tr>
+<tr><td><code>folder</code></td><td>its pages' folder in a site (default its id)</td></tr>
+<tr><td><code>page</code></td><td>a manual page: its title, then its body</td></tr>
+<tr><td><code>child</code>, <code>owners</code>, <code>short</code></td><td>an owned entry (<code>&lt;kind&gt;:&lt;Owner&gt;.&lt;name&gt;</code>): listed on its owner's page, its kind line linking the owner, shown by its short name</td></tr>
+<tr><td><code>variants</code></td><td>a flag that renames it: <code>{ flag = &quot;Component&quot;, label = &quot;Component&quot;, strip = &quot;Component&quot; }</code></td></tr>
+<tr><td><code>signature</code></td><td>its signature shown as a fenced block in this language (&quot;&quot; for none)</td></tr>
+<tr><td><code>facts</code></td><td>the rows of its facts table: <code>{ label, value }</code> with <code>value</code> one of <code>type</code>, <code>default</code>, <code>range</code>, <code>chord</code>, <code>first-flag</code>, <code>script-name</code>, <code>flag-suffix</code> (with <code>prefix</code>); <code>flag</code> limits a row to entries with that flag; <code>always</code> and <code>empty</code> show a row whose value is empty</td></tr>
+<tr><td><code>sections</code></td><td>the tables of its children: <code>{ title, select, columns }</code></td></tr>
+<tr><td><code>typeValues</code></td><td>an entry whose type names one of this kind lists its values</td></tr>
+<tr><td><code>search</code></td><td>the search ranking's boost</td></tr>
+<tr><td><code>brief</code></td><td>coverage: <code>&quot;always&quot;</code>, <code>&quot;never&quot;</code>, or a list of flags (any of them)</td></tr>
+</table></div>
+<p>A <code>select</code> is a list of <code>{ kind, flag, noFlag, documented, topLevel }</code>; an entry goes in the first table it fits. A column is <code>{ header, value }</code> with <code>value</code> one of <code>link</code>, <code>link-name</code>, <code>link-short</code>, <code>link-signature</code>, <code>name</code>, <code>type</code>, <code>default</code>, <code>value</code>, <code>brief</code>, <code>first-flag</code>, <code>chord</code>.</p>
+<h2 id="index-pages">Index pages</h2>
+<p><code>project:index({ id = &quot;index:&lt;name&gt;&quot;, title, intro, blocks })</code>: each block is <code>{ heading, select, columns, sort, group, skipEmpty }</code> - sorted by display name, then by <code>sort</code> (<code>name</code> or <code>first-flag</code>), as one table or one per name prefix (<code>group = &quot;prefix&quot;</code>). An index page with nothing to list is left out.</p>
+<h2 id="names">Names</h2>
+<ul>
+<li><code>project:types({ names, templates, stripNamespace, stripSuffix })</code>: how a type reads on a page (exact names, then <code>{ prefix, label, recurse }</code> templates with <code>{}</code> the argument, then the namespace and a suffix dropped).
+</li>
+<li><code>project:constructors({ { prefix, name } })</code>: a default's constructor by the name readers know.
+</li>
+<li><code>project:chords({ keyPrefix, keys, modifiers, none })</code>: a shortcut's chord expression as a label.
+</li>
+<li><code>project:tags({ { flag, text, kinds } })</code>: the flags a page's kind line shows.
+</li>
+</ul>
+<h2 id="linked-from">Linked from</h2>
+<ul>
+<li><a href="../manual/docs-cluau.html">The project file</a>
+</li>
+</ul>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

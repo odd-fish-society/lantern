@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functions - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html" class="current">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="functions">Functions</h1>
+<h2 id="functions-1">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../function/lantern~3A~3Acode~3A~3ATokenClass.html">lantern::code::TokenClass</a></td><td>A token kind's CSS class in Lantern's site (&quot;tk-keyword&quot;); nullptr for plain text.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Acode~3A~3ATokenizerFor.html">lantern::code::TokenizerFor</a></td><td>The tokenizer for a code block's language (a fence's info string): &quot;luau&quot; and &quot;lua&quot; read as Luau, &quot;cluau&quot; as cluau; nullptr for any other.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Acpp~3A~3AScan.html">lantern::cpp::Scan</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AChordLabel.html">lantern::doc::ChordLabel</a></td><td>A chord expression's label (&quot;Chord(TE_KEY_S, ModCtrl)&quot; -&gt; &quot;Ctrl+S&quot;).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ADefaultLabel.html">lantern::doc::DefaultLabel</a></td><td>A default value as a reader writes it (1.0f -&gt; 1.0, Motion::Dynamic -&gt; Dynamic, { 0, 1 } -&gt; (0, 1), a constructor by the project's name).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ADisplayName.html">lantern::doc::DisplayName</a></td><td>The name a user reads: a member's without its owner (&quot;Position&quot;), a variant's without its suffix (a component's without &quot;Component&quot;), a page's title.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AFirstSentence.html">lantern::doc::FirstSentence</a></td><td>The first sentence of a text: up to the first '.', '!' or '?' followed by whitespace or the end (a decimal point, &quot;e.g.&quot;, or a '.' inside a code span or a doc link does not end it).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AHomeMarkdown.html">lantern::doc::HomeMarkdown</a></td><td>The home page: <code>title</code> as its heading, <code>intro</code>, then each section's pages, then the index pages - the default project's; in a database of several projects, then a list of the others (each with its version, linking its own home page, <code>&lt;project&gt;/home</code>).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AIndexMarkdown.html">lantern::doc::IndexMarkdown</a></td><td>The Markdown of an index page; empty for an unknown id.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AKindLabel.html">lantern::doc::KindLabel</a></td><td>The kind as a label (&quot;Component&quot;, &quot;Property&quot;, &quot;Console variable&quot;).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ALinkIds.html">lantern::doc::LinkIds</a></td><td>The <code>[[id]]</code> / <code>[[id|label]]</code> / <code>[[id#anchor]]</code> links of a Markdown text, as the parser reads them (a link inside code is code): the ids, without their anchors.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AMatchScore.html">lantern::doc::MatchScore</a></td><td>A subsequence match score of <code>query</code> in <code>text</code> (0 = no match).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3APageMarkdown.html">lantern::doc::PageMarkdown</a></td><td>The page's Markdown: the title, the kind and flags, the brief and body, then the entry's own table (its facts) and its children's tables, and the see-also links.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AParseComment.html">lantern::doc::ParseComment</a></td><td>Splits the user doc into the brief (its first sentence) and the body (the rest, paragraphs kept), and reads the trailing tags: <code>@see &lt;id&gt;</code>, <code>@deprecated &lt;text&gt;</code>, <code>@example</code> (the lines after it become an &quot;Example&quot; section of the body, fenced as code unless they are).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AProjectHomeMarkdown.html">lantern::doc::ProjectHomeMarkdown</a></td><td>Another project's home page in a combined site.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AQualify.html">lantern::doc::Qualify</a></td><td><code>project/id</code>, or <code>id</code> for the empty project.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AReadDatabaseJson.html">lantern::doc::ReadDatabaseJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AReadEntriesJson.html">lantern::doc::ReadEntriesJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AReadSectionsJson.html">lantern::doc::ReadSectionsJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AReadVocabularyJson.html">lantern::doc::ReadVocabularyJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ASectionPages.html">lantern::doc::SectionPages</a></td><td>The manual's pages of a section, in their order (the default project's, or <code>project</code>'s).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ASitePath.html">lantern::doc::SitePath</a></td><td>An id's page in a site, relative to the site root: <code>type:Foo</code> -&gt; &quot;type/Foo.html&quot; (the kind's folder), <code>index:cvars</code> -&gt; &quot;index/cvars.html&quot;, &quot;home&quot; -&gt; &quot;index.html&quot;, <code>loom/type:Pool</code> -&gt; &quot;loom/type/Pool.html&quot;.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ASplitProject.html">lantern::doc::SplitProject</a></td><td>Splits <code>project/kind:name</code> (the project empty for an id without one; a '/' after the ':' is the name's, as in <code>page:editor/viewport</code>).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3ATypeLabel.html">lantern::doc::TypeLabel</a></td><td>A type as the project names it (glm::dvec3 -&gt; vec3 for TinyEngine's scripts).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AUserDocLines.html">lantern::doc::UserDocLines</a></td><td>The user doc of a declaration: the <code>///</code> lines of the comment block that ends right above <code>index</code> (<code>//</code> lines may mix into the block and are skipped - they are engineering notes; any other line ends it).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AWriteDatabaseJson.html">lantern::doc::WriteDatabaseJson</a></td><td>The readers refuse a document whose &quot;schema&quot; is newer than they know.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AWriteEntriesJson.html">lantern::doc::WriteEntriesJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Adoc~3A~3AWriteVocabularyJson.html">lantern::doc::WriteVocabularyJson</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Ahtml~3A~3ACodeHighlighter.html">lantern::html::CodeHighlighter</a></td><td>Lantern's highlighter: the tokenizer lantern::code::TokenizerFor gives the language, each token's kind as its CSS class (code::TokenClass).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Ahtml~3A~3AEscape.html">lantern::html::Escape</a></td><td><code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and <code>&quot;</code> as entities.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Ahtml~3A~3ARootFor.html">lantern::html::RootFor</a></td><td>The path from a page at <code>sitePath</code> back to the site root: &quot;../&quot; per folder (&quot;type/Foo.html&quot; -&gt; &quot;../&quot;).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ACalloutKinds.html">lantern::md::CalloutKinds</a></td><td>The callout kinds a <code>&gt; [!KIND]</code> quote may name, lower case: note, tip, important, warning, caution (GitHub's set).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ACodeFence.html">lantern::md::CodeFence</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ACodeSpan.html">lantern::md::CodeSpan</a></td><td>Markdown that reads back as <code>text</code>, for a generator writing pages: a code span whose backtick run is longer than any inside the text (and padded when the text starts or ends with one), and a fenced block whose fence is longer than any run of backticks inside.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ADocLinkText.html">lantern::md::DocLinkText</a></td><td>A doc link's id or label as written inside <code>[[...]]</code>: a '|' escaped.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ADocLinks.html">lantern::md::DocLinks</a></td><td>The doc links' targets in reading order, as written (<code>id</code> or <code>id#anchor</code>); doc links inside code are code, not links.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3AForEachInline.html">lantern::md::ForEachInline</a></td><td>Every inline of the document, depth first in reading order (a link's label after the link, a table's cells row by row), with the block that holds it.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3AIsSafeUrl.html">lantern::md::IsSafeUrl</a></td><td>A link target safe to follow: a relative path or <code>#anchor</code>, or one of the schemes http, https, mailto and ftp.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3AOutline.html">lantern::md::Outline</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3AParse.html">lantern::md::Parse</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3AParseInlines.html">lantern::md::ParseInlines</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3APlainText.html">lantern::md::PlainText</a></td><td>The inlines as plain text (a heading's anchor text, a search snippet).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ASlug.html">lantern::md::Slug</a></td><td>A heading's anchor: lower case (ASCII, Latin, Greek and Cyrillic letters), other letters kept as they are, every other run of characters one '-'; &quot;section&quot; when nothing is left.</td></tr>
+<tr><td><a href="../function/lantern~3A~3Amd~3A~3ASplitAnchor.html">lantern::md::SplitAnchor</a></td><td>Splits <code>id#anchor</code> (the anchor empty when there is none).</td></tr>
+<tr><td><a href="../function/lantern~3A~3Ascripts~3A~3AClassEntries.html">lantern::scripts::ClassEntries</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Ascripts~3A~3ADeclarationEntries.html">lantern::scripts::DeclarationEntries</a></td><td></td></tr>
+<tr><td><a href="../function/lantern~3A~3Ascripts~3A~3AModuleEntries.html">lantern::scripts::ModuleEntries</a></td><td></td></tr>
+</table></div>
+<h2 id="macros">Macros</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../macro/LANTERN_VERSION_MAJOR.html">LANTERN_VERSION_MAJOR</a></td><td>Lantern's version, set once here.</td></tr>
+<tr><td><a href="../macro/LANTERN_VERSION_MINOR.html">LANTERN_VERSION_MINOR</a></td><td>Lantern's version, set once here.</td></tr>
+<tr><td><a href="../macro/LANTERN_VERSION_PATCH.html">LANTERN_VERSION_PATCH</a></td><td>Lantern's version, set once here.</td></tr>
+<tr><td><a href="../macro/LANTERN_VERSION_STRING.html">LANTERN_VERSION_STRING</a></td><td>Lantern's version, set once here.</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

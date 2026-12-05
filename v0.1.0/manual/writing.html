@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing docs - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html" class="current">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="writing-docs">Writing docs</h1>
+<h2 id="comments">Comments</h2>
+<p>A declaration's doc is the comment block right above it, with no blank line between. In C++ and cluau it is the <code>///</code> lines of the block (<code>//</code> lines in the same block are engineering notes and stay out of the docs); in Luau it is the <code>---</code> lines. A producer told <code>plain = true</code> reads a whole <code>//</code> (or <code>--</code>) block instead, and a member's or a value's trailing comment on its own line: for code whose comments already are its user docs.</p>
+<p>The first sentence is the <strong>brief</strong> - what tooltips, completion, search and index tables show. The rest is the body, in Markdown. A sentence ends at a <code>.</code>, <code>!</code> or <code>?</code> followed by a space or the end; a decimal point, <code>e.g.</code>, or a <code>.</code> inside a code span or a doc link does not end it.</p>
+<p>Three tags end a block:</p>
+<ul>
+<li><code>@see &lt;id&gt;</code> - a link in the page's &quot;See also&quot; (repeatable).
+</li>
+<li><code>@deprecated &lt;text&gt;</code> - a warning at the top of the page.
+</li>
+<li><code>@example</code> - the lines after it are the page's example, fenced as code unless they bring their own fence.
+</li>
+</ul>
+<h2 id="pages">Pages</h2>
+<p>A manual page is a Markdown file with front matter:</p>
+<pre><code>---
+title: Getting started
+section: guide
+order: 0
+---
+
+The page's text.</code></pre>
+<p>Its id is <code>page:&lt;path under docs/manual/, without .md&gt;</code> (or the front matter's <code>id:</code>); <code>section</code> must be one of the project's sections; <code>order</code> places it in its section (then the title).</p>
+<h2 id="markdown">Markdown</h2>
+<p>Lantern reads the subset documentation uses, the same in the site and in a help panel:</p>
+<ul>
+<li><code>#</code> headings (each gets an anchor: its words in lower case joined by <code>-</code>, letters in any script kept; a second heading of the same words gets <code>-1</code>);
+</li>
+<li>paragraphs, <code>*emphasis*</code>, <code>**strong**</code>, <code>***both***</code>, <code>`code`</code>;
+</li>
+<li>fenced code (``` or ~~~) with a language, coloured for cluau and Luau;
+</li>
+<li>lists (<code>-</code>, <code>*</code>, <code>+</code>, <code>1.</code>), nested by indentation; only a list starting at 1 interrupts a paragraph;
+</li>
+<li>block quotes, and callouts: <code>&gt; [!NOTE]</code>, <code>[!TIP]</code>, <code>[!IMPORTANT]</code>, <code>[!WARNING]</code>, <code>[!CAUTION]</code>;
+</li>
+<li>pipe tables with an alignment row (<code>|:--|--:|</code>); the header and the alignment row have as many cells;
+</li>
+<li><code>---</code> rules, <code>[links](url)</code>, <code>&lt;https://autolinks&gt;</code>, <code>![images](path)</code>, entity references (<code>&amp;amp;</code>, <code>&amp;#8212;</code>), backslash escapes.
+</li>
+</ul>
+<p>Raw HTML is text. A link's target is a path or an http(s), mailto or ftp url (<code>javascript:</code> and the like are refused). What the parser had to guess at - an unknown callout, a table whose rows disagree, an unclosed fence - is a finding of <code>lantern check</code>.</p>
+<h2 id="doc-links">Doc links</h2>
+<p><code>[[id]]</code> links an entry by its id (<code>[[type:mylib::Pool]]</code>), labelled with the entry's name; <code>[[id|label]]</code> gives the label; <code>[[id#anchor]]</code> links a heading of the entry's page. <code>[[home]]</code> is the home page, <code>[[index:types]]</code> an index page. A link that resolves nowhere fails <code>lantern check</code> and <code>lantern render</code>. Another project's entry is <code>[[project/id]]</code> (see <a href="../manual/projects.html">Projects, combinations and publishing</a>).</p>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

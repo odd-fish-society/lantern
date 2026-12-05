@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The C++ core - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html" class="current">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="the-c-core">The C++ core</h1>
+<p>An application shows the same pages as the site through Lantern's C++ libraries (Kiln: include Lantern's workspace; RapidJSON is the only dependency):</p>
+<ul>
+<li><code>lantern/core</code> - <code>lantern/Markdown.h</code> (the parser: a document tree with source lines, diagnostics, the outline and its anchors), <code>lantern/DocModel.h</code> (entries, databases and their JSON forms, the vocabulary, the comment reader, the merged <code>Database</code> with its lookups and search, and the Markdown of every generated page), <code>lantern/Html.h</code> (a page as HTML, its links resolved), <code>lantern/Scripts.h</code> (the cluau and Luau producers).
+</li>
+<li><code>lantern/code</code> - <code>lantern/Code.h</code>: the Luau and cluau tokenizers, for a code editor or a document view's colouring.
+</li>
+<li><code>lantern/cpp</code> - <code>lantern/Cpp.h</code>: the C++ header scanner.
+</li>
+</ul>
+<pre><code class="language-cpp">lantern::doc::Database db;
+for (const std::string&amp; json : databases)
+{
+    lantern::doc::DatabaseFile file;
+    std::string error;
+    if (lantern::doc::ReadDatabaseJson(json, file, error))
+        db.AddFile(std::move(file));
+}
+const lantern::doc::Entry* e = db.Find(&quot;type:mylib::Pool&quot;);
+const std::string markdown = lantern::doc::PageMarkdown(*e, db, liveFacts);
+const lantern::md::Document page = lantern::md::Parse(markdown);   // paint it</code></pre>
+<p><code>PageMarkdown</code>'s third argument adds facts table rows only the application knows (a setting's current value).</p>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

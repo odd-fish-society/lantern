@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern::doc::Database - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-doc-database">lantern::doc::Database</h1>
+<p><em>Type</em></p>
+<p>The merged entries of several databases.</p>
+<p>The first project added is the default one: its ids stay as written; another project's entries are kept under <code>project/id</code>. A link inside a project's text resolves in that project first, then in the default one.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.AddFile.html">AddFile</a></td><td>A database file: its vocabulary (a project's first one kept), its entries (the first to define an id wins; Duplicates() lists the ids defined twice).</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Add.html">Add</a></td><td>Entries of the default project.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Clear.html">Clear</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.DefaultProject.html">DefaultProject</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Projects.html">Projects</a></td><td>The projects added, the default first, with their versions.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.HasProject.html">HasProject</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.SectionsOf.html">SectionsOf</a></td><td>A project's manual sections (its first database's that has any).</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Find.html">Find</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Resolve.html">Resolve</a></td><td>The entry <code>id</code> names from inside <code>project</code>'s text: <code>project/id</code>, then <code>id</code> itself.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.All.html">All</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Duplicates.html">Duplicates</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.VocabularyOf.html">VocabularyOf</a></td><td>A project's vocabulary (Vocabulary::General() for one without); an entry's is its project's.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.IndexPages.html">IndexPages</a></td><td>Every index page, as ids: the default project's as written, the others' as <code>project/index:&lt;name&gt;</code>.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.FindIndex.html">FindIndex</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Children.html">Children</a></td><td>The entries under an owner, in declaration order: <code>&lt;child kind&gt;:&lt;owner name&gt;.&lt;name&gt;</code> in the owner's project.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.ChildrenIn.html">ChildrenIn</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Backlinks.html">Backlinks</a></td><td>The entries whose text or see-also links <code>id</code>.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Adoc~3A~3ADatabase.Search.html">Search</a></td><td>The best matches for <code>query</code> (name first, then brief; an exact name and the kinds ranked higher by their vocabulary first).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

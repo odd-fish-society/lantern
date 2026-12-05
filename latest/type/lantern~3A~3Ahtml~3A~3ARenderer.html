@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lantern::html::Renderer - Lantern</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">Lantern docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/getting-started.html">Getting started</a>
+    <a href="../manual/writing.html">Writing docs</a>
+    <h2>In depth</h2>
+    <a href="../manual/docs-cluau.html">The project file</a>
+    <a href="../manual/vocabulary.html">Kinds and the vocabulary</a>
+    <a href="../manual/projects.html">Projects, combinations and publishing</a>
+    <a href="../manual/embedding.html">The C++ core</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="lantern-html-renderer">lantern::html::Renderer</h1>
+<p><em>Type</em></p>
+<p>Writes the pages of one site.</p>
+<p>Set the page (<code>BeginPage</code>) before rendering its Markdown; the errors collect across pages.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Renderer.html">Renderer</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.BeginPage.html">BeginPage</a></td><td>The page being rendered: its id (named by its errors), whose site path places it (its links are relative to its folder).</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.SetAnchors.html">SetAnchors</a></td><td>Checks <code>[[id#anchor]]</code> links against the anchors of the target's page; without it an anchor is not checked.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Resolves.html">Resolves</a></td><td>Whether a doc link resolves: &quot;home&quot;, an index page or an entry (an <code>#anchor</code> after the id is not looked at).</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.LabelOf.html">LabelOf</a></td><td>The text of a link written without a label: the entry's display name, an index page's title, &quot;Home&quot;; the id itself when unknown.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Href.html">Href</a></td><td>The link to an id (and its <code>#anchor</code>) from the current page.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Inlines.html">Inlines</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Blocks.html">Blocks</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Code.html">Code</a></td><td></td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Page.html">Page</a></td><td>Parses <code>markdown</code> and renders its blocks; the parser's diagnostics are errors (&quot;&lt;page&gt;:&lt;line&gt;: &lt;message&gt;&quot;).</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Sidebar.html">Sidebar</a></td><td>The navigation: each section's pages under its title (a section without pages is left out), then the reference's index pages; <code>current</code> is marked.</td></tr>
+<tr><td><a href="../method/lantern~3A~3Ahtml~3A~3ARenderer.Errors.html">Errors</a></td><td><code>&lt;page&gt;: the link [[id]] names no doc entry</code>, one per dead link (and one per unknown anchor, unsafe url or parser diagnostic), in the order found (repeats included).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">Lantern documentation · 391 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

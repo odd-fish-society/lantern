@@ -69,5 +69,6 @@ jobs:
 
       - name: Lantern's docs
         run: |
-          .kiln/out/linux-${{ matrix.config }}/bin/lantern check
-          .kiln/out/linux-${{ matrix.config }}/bin/lantern render --out site
+          tool=.kiln/out/linux-${{ matrix.config }}/bin/lantern
+          $tool check --set lantern=$tool
+          $tool render --out site --set lantern=$tool

@@ -65,9 +65,10 @@ jobs:
       # Lantern's own docs: the gate, the database (attached), the site.
       - name: Docs
         run: |
-          ./.kiln/out/linux-release/bin/lantern check
-          ./.kiln/out/linux-release/bin/lantern build --out "dist/lantern-$TAG.docs.json"
-          ./.kiln/out/linux-release/bin/lantern render --out site
+          tool=./.kiln/out/linux-release/bin/lantern
+          $tool check --set lantern=$tool
+          $tool build --out "dist/lantern-$TAG.docs.json" --set lantern=$tool
+          $tool render --out site --set lantern=$tool
 
       - uses: ./.github/actions/publish-site
         with:

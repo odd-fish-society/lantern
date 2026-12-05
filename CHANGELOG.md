@@ -4,7 +4,7 @@ Each release is an annotated tag (`v0.x.0`, or `v0.x.y` for a release of
 fixes only) whose message is the entry below. Versions before 1.0 may change
 the API; every entry says what callers need to change.
 
-## 0.1.0 (unreleased)
+## 0.1.0: one documentation system for a project and the libraries around it
 
 The first release: one documentation system for a project and the libraries
 around it, whole or in part.
@@ -54,4 +54,4 @@ around it, whole or in part.
 - **Publishing**: `.github/actions/setup-lantern` (a released binary on PATH)
   and `.github/actions/publish-site` (a site to GitHub Pages, versioned and
   `latest`); each release attaches its docs database and the tool.
-- Builds with Kiln 0.6 or later on cluau 0.36.2; the suite is on hamr.
+- Builds with Kiln 0.7 or later on cluau 0.36.2; the suite is on hamr.

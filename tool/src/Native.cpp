@@ -649,6 +649,23 @@ namespace lantern::tool {
 			return 1;
 		}
 
+		// pagePath(id): { project, folder, path } (doc::PagePath).
+		int DbPagePath(lua_State* L)
+		{
+			const doc::PagePlace place = doc::PagePath(CheckString(L, 2), CheckDb(L, 1));
+			lua_createtable(L, 0, 3);
+			SetString(L, "project", place.Project);
+			SetString(L, "folder", place.Folder);
+			SetString(L, "path", place.Path);
+			return 1;
+		}
+
+		int DbPathCollisions(lua_State* L)
+		{
+			PushStrings(L, doc::PathCollisions(CheckDb(L, 1)));
+			return 1;
+		}
+
 		int DbChildren(lua_State* L)
 		{
 			PushEntryPointers(L, CheckDb(L, 1).Children(CheckString(L, 2)));
@@ -699,8 +716,13 @@ namespace lantern::tool {
 
 		int DbSectionPages(lua_State* L)
 		{
+			// sectionPages(section [, project]): the default project's, or
+			// the named one's.
 			const doc::Database& db = CheckDb(L, 1);
-			PushEntryPointers(L, doc::SectionPages(db, CheckString(L, 2)));
+			if (lua_isstring(L, 3))
+				PushEntryPointers(L, doc::SectionPages(db, CheckString(L, 3), CheckString(L, 2)));
+			else
+				PushEntryPointers(L, doc::SectionPages(db, CheckString(L, 2)));
 			return 1;
 		}
 
@@ -793,10 +815,13 @@ namespace lantern::tool {
 		// order (the site's search ranks as the database's does).
 		int DbSearchBoosts(lua_State* L)
 		{
+			// searchBoosts([project]): the default project's vocabulary's, or
+			// the named one's.
 			const doc::Database& db = CheckDb(L, 1);
+			const std::string project = lua_isstring(L, 2) ? CheckString(L, 2) : db.DefaultProject();
 			lua_newtable(L);
 			int n = 0;
-			for (const doc::Kind& k : db.VocabularyOf(db.DefaultProject()).Kinds)
+			for (const doc::Kind& k : db.VocabularyOf(project).Kinds)
 				if (k.Search != 0)
 				{
 					lua_createtable(L, 0, 2);
@@ -938,6 +963,32 @@ namespace lantern::tool {
 			return 1;
 		}
 
+		// markdown(markdown, base): { text, headings = { { level, text, anchor } } }
+		int RMarkdown(lua_State* L)
+		{
+			const html::Renderer::GfmPage page = CheckRenderer(L, 1).R->Markdown(CheckString(L, 2), CheckString(L, 3));
+			lua_createtable(L, 0, 2);
+			SetString(L, "text", page.Text);
+			lua_createtable(L, (int)page.Headings.size(), 0);
+			for (size_t i = 0; i < page.Headings.size(); i++)
+			{
+				lua_createtable(L, 0, 3);
+				SetInt(L, "level", page.Headings[i].Level);
+				SetString(L, "text", page.Headings[i].Text);
+				SetString(L, "anchor", page.Headings[i].Anchor);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "headings");
+			return 1;
+		}
+
+		int RAbsoluteHref(lua_State* L)
+		{
+			const std::string out = CheckRenderer(L, 1).R->AbsoluteHref(CheckString(L, 2), CheckString(L, 3));
+			lua_pushlstring(L, out.data(), out.size());
+			return 1;
+		}
+
 		int RErrors(lua_State* L)
 		{
 			PushStrings(L, CheckRenderer(L, 1).R->Errors());
@@ -1014,7 +1065,7 @@ namespace lantern::tool {
 	int OpenNative(lua_State* L)
 	{
 		Methods(L, kDatabase,
-			{ { "add", DbAdd }, { "find", DbFind }, { "all", DbAll }, { "ids", DbIds }, { "count", DbCount }, { "duplicates", DbDuplicates },
+			{ { "add", DbAdd }, { "find", DbFind }, { "all", DbAll }, { "ids", DbIds }, { "count", DbCount }, { "duplicates", DbDuplicates }, { "pathCollisions", DbPathCollisions }, { "pagePath", DbPagePath },
 				{ "children", DbChildren }, { "backlinks", DbBacklinks }, { "search", DbSearch }, { "page", DbPage }, { "index", DbIndex },
 				{ "home", DbHome }, { "sectionPages", DbSectionPages }, { "displayName", DbDisplayName }, { "kindLabel", DbKindLabel },
 				{ "addFile", DbAddFile }, { "indexPages", DbIndexPages }, { "sitePath", DbSitePath }, { "resolve", DbResolve },
@@ -1022,7 +1073,7 @@ namespace lantern::tool {
 				{ "hasProject", DbHasProject }, { "projectHome", DbProjectHome }, { "links", DbLinks } });
 		Methods(L, kRenderer,
 			{ { "begin", RBegin }, { "page", RPage }, { "sidebar", RSidebar }, { "errors", RErrors }, { "href", RHref }, { "label", RLabel },
-				{ "resolves", RResolves }, { "setAnchors", RSetAnchors } });
+				{ "resolves", RResolves }, { "setAnchors", RSetAnchors }, { "markdown", RMarkdown }, { "absoluteHref", RAbsoluteHref } });
 
 		static constexpr std::pair<const char*, lua_CFunction> kFunctions[] = {
 			{ "readEntries", ReadEntries }, { "writeEntries", WriteEntries }, { "readDatabase", ReadDatabase },

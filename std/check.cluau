@@ -13,6 +13,7 @@ const fs = require("@std/fs")
 const native = require("@lantern/native")
 const pages = require("@lantern/pages")
 const build = require("@lantern/build")
+const site = require("@lantern/site")
 const types = require("@lantern/types")
 const projectLib = require("@lantern/project")
 
@@ -113,6 +114,9 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 	for (_, id in ipairs(db:duplicates())) {
 		table.insert(findings, `{id}: defined twice`)
 	}
+	for (_, message in ipairs(db:pathCollisions())) {
+		table.insert(findings, `{message} - rename one`)
+	}
 
 	// Each text once: the parser's diagnostics and the links.
 	for (_, e in ipairs(entries)) {
@@ -139,6 +143,33 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 				table.insert(findings, `{where}: {e.id}: @see {see} names no doc entry`)
 			}
 		}
+	}
+
+	// The links inside the pages: an `#anchor` names a heading of its target
+	// page (the page as the site writes it), and a relative link to a `.md`
+	// file names a manual page's source.
+	const anchors: { [string]: { string } } = {}
+	for (_, e in ipairs(db:all())) {
+		anchors[e.id] = site.anchors(site.entryMarkdown(db, e))
+	}
+	for (_, index in ipairs(db:indexPages())) {
+		anchors[index.id] = site.anchors(db:index(index.id))
+	}
+	anchors["home"] = site.anchors(db:projectHome(project.name))
+	const renderer = native.renderer(db, false)
+	renderer:setAnchors(anchors)
+	let seen = 0
+	for (_, e in ipairs(entries)) {
+		renderer:begin(e.id)
+		renderer:page(site.entryMarkdown(db, e))
+		const errors = renderer:errors()
+		for (i = seen + 1, #errors) {
+			const message = errors[i]
+			if (string.find(message, "names no heading", 1, true) != nil || string.find(message, "names no manual page's source file", 1, true) != nil) {
+				table.insert(findings, `{e.source || e.id}: {message}`)
+			}
+		}
+		seen = #errors
 	}
 
 	for (_, rule in ipairs(project.rules)) {

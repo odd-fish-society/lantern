@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 
 namespace lantern::doc {
 
@@ -529,17 +530,19 @@ namespace lantern::doc {
 			if (colon == std::string_view::npos)
 				return root + "index.html";
 			std::string kind(id.substr(0, colon));
-			const std::string_view name = id.substr(colon + 1);
-			bool page = false;
+			std::string_view name = id.substr(colon + 1);
 			if (const Kind* k = vocab.FindKind(kind))
-			{
-				page = k->Page;
 				kind = k->Folder;
-			}
-			// A file name keeps letters, digits, '.', '-', '_' and (a page's
-			// folders) '/'; any other byte is "~XX", its hex, so two ids never
-			// share a file. A page's folder named "", "." or ".." is escaped
-			// too: no page is written outside its kind's folder.
+			// A name's '/' is a folder and a leading '@' is dropped
+			// (`@std/csv` -> `std/csv`); a file name keeps letters, digits,
+			// '.', '-' and '_', "::" is '.' (`loom::Pool` -> `loom.Pool`), and
+			// any other byte is "~XX", its hex. That gives `a::b` and `a.b`,
+			// or `@a` and `a`, one path, so a project's distinct paths are
+			// checked, not built in (PathCollisions). A segment that would be
+			// "", "." or ".." is escaped byte by byte: no page is written
+			// outside its kind's folder.
+			if (name.size() > 1 && name.front() == '@')
+				name.remove_prefix(1);
 			static constexpr char kHex[] = "0123456789ABCDEF";
 			auto escape = [](std::string& out, unsigned char c) {
 				out += '~';
@@ -550,10 +553,24 @@ namespace lantern::doc {
 			size_t segment = 0;
 			for (size_t i = 0; i <= name.size(); i++)
 			{
-				if (i < name.size() && !(page && name[i] == '/'))
+				if (i < name.size() && name[i] != '/')
 					continue;
 				const std::string_view part = name.substr(segment, i - segment);
-				if (part.empty() || part == "." || part == "..")
+				std::string mapped;
+				for (size_t k = 0; k < part.size(); k++)
+				{
+					const unsigned char c = (unsigned char)part[k];
+					if (c == ':' && k + 1 < part.size() && part[k + 1] == ':')
+					{
+						mapped += '.';
+						k++;
+					}
+					else if (std::isalnum(c) || c == '.' || c == '-' || c == '_')
+						mapped += (char)c;
+					else
+						escape(mapped, c);
+				}
+				if (mapped.empty() || mapped == "." || mapped == "..")
 				{
 					if (part.empty())
 						out += "~";
@@ -561,13 +578,7 @@ namespace lantern::doc {
 						escape(out, c);
 				}
 				else
-					for (unsigned char c : part)
-					{
-						if (std::isalnum(c) || c == '.' || c == '-' || c == '_')
-							out += (char)c;
-						else
-							escape(out, c);
-					}
+					out += mapped;
 				if (i < name.size())
 					out += '/';
 				segment = i + 1;
@@ -593,6 +604,116 @@ namespace lantern::doc {
 		if (project.empty() || project == db.DefaultProject())
 			return SitePathIn(local, db.VocabularyOf(db.DefaultProject()), {});
 		return SitePathIn(local, db.VocabularyOf(project), ProjectFolder(project));
+	}
+
+	PagePlace PagePath(std::string_view id, const Database& db)
+	{
+		const auto [project, local] = SplitProject(id);
+		PagePlace place;
+		place.Project = project.empty() ? db.DefaultProject() : std::string(project);
+		place.Folder = ProjectFolder(place.Project);
+		if (local.empty() || local == "home")
+			return place;
+		place.Path = SitePathIn(local, db.VocabularyOf(place.Project), {});
+		if (place.Path.size() >= 5 && place.Path.compare(place.Path.size() - 5, 5, ".html") == 0)
+			place.Path.resize(place.Path.size() - 5);
+		return place;
+	}
+
+	bool IsRelativePageLink(std::string_view target)
+	{
+		const std::string_view file = md::SplitAnchor(target).first;
+		if (file.empty() || file.front() == '/' || file.find("://") != std::string_view::npos || file.rfind("mailto:", 0) == 0)
+			return false;
+		return file.size() > 3 && file.substr(file.size() - 3) == ".md";
+	}
+
+	namespace {
+
+		// A source path without its ":line".
+		std::string_view SourceFile(std::string_view source)
+		{
+			const size_t colon = source.rfind(':');
+			if (colon != std::string_view::npos && colon + 1 < source.size()
+				&& std::all_of(source.begin() + (std::ptrdiff_t)colon + 1, source.end(), [](char c) { return std::isdigit((unsigned char)c) != 0; }))
+				return source.substr(0, colon);
+			return source;
+		}
+
+		// `dir/relative` with "." and ".." folded; "" when it climbs out of
+		// the project.
+		std::string JoinPath(std::string_view dir, std::string_view relative)
+		{
+			std::vector<std::string> parts;
+			auto push = [&](std::string_view path) {
+				size_t at = 0;
+				while (at <= path.size())
+				{
+					const size_t slash = path.find('/', at);
+					const std::string_view part = path.substr(at, slash == std::string_view::npos ? std::string_view::npos : slash - at);
+					if (part == "..")
+					{
+						if (parts.empty())
+							return false;
+						parts.pop_back();
+					}
+					else if (!part.empty() && part != ".")
+						parts.emplace_back(part);
+					if (slash == std::string_view::npos)
+						break;
+					at = slash + 1;
+				}
+				return true;
+			};
+			if (!push(dir) || !push(relative))
+				return {};
+			std::string out;
+			for (const std::string& part : parts)
+				out += (out.empty() ? "" : "/") + part;
+			return out;
+		}
+
+	} // namespace
+
+	std::string RelativePageTarget(const Entry& from, std::string_view target, const Database& db)
+	{
+		if (!IsRelativePageLink(target))
+			return {};
+		const auto [file, anchor] = md::SplitAnchor(target);
+		const std::string_view fromFile = SourceFile(from.Source);
+		const size_t slash = fromFile.rfind('/');
+		const std::string path = JoinPath(slash == std::string_view::npos ? std::string_view() : fromFile.substr(0, slash), file);
+		if (path.empty())
+			return {};
+		for (const Entry& e : db.All())
+		{
+			if (e.Project != from.Project || SourceFile(e.Source) != path)
+				continue;
+			if (const Kind* kind = db.VocabularyOf(e).FindKind(e.Kind); kind && kind->Page)
+				return e.Id + (anchor.empty() ? std::string() : "#" + std::string(anchor));
+		}
+		return {};
+	}
+
+	std::vector<std::string> PathCollisions(const Database& db)
+	{
+		std::vector<std::string> ids;
+		for (const Entry& e : db.All())
+			ids.push_back(e.Id);
+		for (const auto& [id, page] : db.IndexPages())
+			ids.push_back(id);
+		std::sort(ids.begin(), ids.end());
+		ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+		std::map<std::string, std::string> first;
+		std::vector<std::string> out;
+		for (const std::string& id : ids)
+		{
+			std::string path = SitePath(id, db);
+			auto [it, added] = first.emplace(path, id);
+			if (!added)
+				out.push_back(it->second + " and " + id + " are both " + path);
+		}
+		return out;
 	}
 
 	std::string SitePath(std::string_view id)

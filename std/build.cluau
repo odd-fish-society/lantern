@@ -114,6 +114,9 @@ function M.run(inputs: Inputs): { string } {
 	for (_, id in ipairs(own:duplicates())) {
 		table.insert(errors, `{inputs.plugin}: {id} is defined twice`)
 	}
+	for (_, message in ipairs(own:pathCollisions())) {
+		table.insert(errors, `{inputs.plugin}: {message} - rename one`)
+	}
 	// The projects the links reach, at the versions the dependencies have.
 	const versions: { [string]: string } = {}
 	for (_, p in ipairs(known:projects())) {

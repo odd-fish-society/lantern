@@ -201,6 +201,15 @@ namespace lantern::md {
 					i++;
 					continue;
 				}
+				if (c == '\\' && i + 1 < row.size() && std::ispunct((unsigned char)row[i + 1]))
+				{
+					// Any other escape is the cell's to read: an escaped '`'
+					// opens no code span and '[' no doc link.
+					cell += c;
+					cell += row[i + 1];
+					i++;
+					continue;
+				}
 				if (c == '`')
 					inCode = !inCode;
 				if (!inCode && c == '[' && i + 1 < row.size() && row[i + 1] == '[')
@@ -831,6 +840,17 @@ namespace lantern::md {
 					run++;
 				if (std::isspace((unsigned char)s[i - 1]))
 				{
+					// No closer, but maybe a strong run opening inside the
+					// emphasis: its own closer is no closer of this one.
+					if (n == 1 && run == 2 && i + 2 < s.size() && !std::isspace((unsigned char)s[i + 2]))
+					{
+						const size_t inner = EmphasisEnd(s, i + 2, ch, 2);
+						if (inner != std::string_view::npos)
+						{
+							i = inner + 1;
+							continue;
+						}
+					}
 					i += run - 1;
 					continue;
 				}
@@ -1356,6 +1376,383 @@ namespace lantern::md {
 	{
 		const std::string fence(std::max<size_t>(3, LongestRun(code, '`') + 1), '`');
 		return fence + std::string(info) + "\n" + std::string(code) + "\n" + fence;
+	}
+
+	namespace {
+
+		// Text that reads back as itself: every byte a parser could take as
+		// syntax is backslash-escaped. `lineStart` defuses a block marker
+		// ("- ", "1. ", "+", "=") at a paragraph's start.
+		std::string EscapeText(std::string_view text, bool lineStart)
+		{
+			std::string out;
+			out.reserve(text.size() + 8);
+			for (size_t i = 0; i < text.size(); i++)
+			{
+				const char c = text[i];
+				bool escape = false;
+				switch (c)
+				{
+				case '\\': case '`': case '*': case '_': case '[': case ']': case '<': case '>':
+				case '&': case '|': case '~': case '#': case '!':
+					escape = true;
+					break;
+				case ':':
+					// GFM's bare autolinks: "http://", "https://", "ftp://".
+					escape = text.substr(i + 1, 2) == "//";
+					break;
+				case '@':
+					escape = true; // GFM's bare e-mail autolinks
+					break;
+				case '.':
+					// "www." starts a GFM autolink.
+					escape = i >= 3 && (text.substr(i - 3, 3) == "www" || text.substr(i - 3, 3) == "WWW");
+					break;
+				default:
+					break;
+				}
+				if (lineStart && out.empty())
+				{
+					if (c == '-' || c == '+' || c == '=')
+						escape = true;
+					else if (std::isdigit((unsigned char)c))
+					{
+						size_t k = i;
+						while (k < text.size() && std::isdigit((unsigned char)text[k]))
+							k++;
+						if (k < text.size() && (text[k] == '.' || text[k] == ')'))
+						{
+							out += text.substr(i, k - i);
+							out += '\\';
+							i = k - 1;
+							continue;
+						}
+					}
+				}
+				if (escape)
+					out += '\\';
+				out += c;
+			}
+			return out;
+		}
+
+		std::string WriteCodeSpan(std::string_view text)
+		{
+			// A span that starts and ends with a space loses one of each when
+			// read; pad it so it keeps them.
+			if (text.size() >= 2 && text.front() == ' ' && text.back() == ' ' && text.find_first_not_of(' ') != std::string_view::npos)
+			{
+				const std::string fence(LongestRun(text, '`') + 1, '`');
+				return fence + " " + std::string(text) + " " + fence;
+			}
+			return CodeSpan(text);
+		}
+
+		std::string WriteUrl(std::string_view url)
+		{
+			std::string out;
+			bool spaced = false;
+			for (char c : url)
+			{
+				if (c == '\\' || c == '(' || c == ')' || c == '<' || c == '>')
+					out += '\\';
+				spaced |= c == ' ' || c == '\t';
+				out += c;
+			}
+			return spaced ? "<" + out + ">" : out;
+		}
+
+		struct GfmWriter
+		{
+			const DocLinkWriter& DocLink;
+			bool InCell = false;
+
+			// The emphasis and strong spans being written, outermost first:
+			// each one's delimiter and width.
+			struct OpenSpan
+			{
+				char Delimiter;
+				size_t Width;
+			};
+			std::vector<OpenSpan> Open;
+
+			static bool IsSpan(const Inline& in) { return in.Kind == InlineKind::Emphasis || in.Kind == InlineKind::Strong; }
+
+			std::string Inlines(const std::vector<Inline>& inlines, bool lineStart)
+			{
+				std::string out;
+				char previous = 0; // the delimiter of a span that ends right here
+				for (size_t i = 0; i < inlines.size(); i++)
+				{
+					const Inline& in = inlines[i];
+					if (IsSpan(in))
+					{
+						const bool before = !out.empty() && std::isalnum((unsigned char)out.back());
+						const bool after = i + 1 < inlines.size() && inlines[i + 1].Kind == InlineKind::Text && !inlines[i + 1].Text.empty()
+							&& std::isalnum((unsigned char)inlines[i + 1].Text.front());
+						const bool edge = i == 0 || i + 1 == inlines.size();
+						char used = 0;
+						out += Span(in, before || after, edge, previous, used);
+						previous = used;
+						continue;
+					}
+					out += One(in, lineStart && out.empty());
+					previous = 0;
+				}
+				return out;
+			}
+
+			// Emphasis ('*' or '_', one) or strong (two): a delimiter no
+			// closer nearby could take for its own - not the one of the
+			// nearest enclosing span of the same width, not the parent's at
+			// the parent's edge (a run of three reads as another nesting),
+			// not the one of a span ending right before. '_' cannot open or
+			// close inside a word.
+			std::string Span(const Inline& in, bool intraword, bool edge, char previous, char& used)
+			{
+				const size_t width = in.Kind == InlineKind::Strong ? 2 : 1;
+				auto taken = [&](char d) {
+					if (d == previous || (edge && !Open.empty() && Open.back().Delimiter == d))
+						return true;
+					for (auto it = Open.rbegin(); it != Open.rend(); ++it)
+						if (it->Width == width)
+							return it->Delimiter == d;
+					return false;
+				};
+				// A span of the same width inside this one, in a word, can
+				// only be written with '*': this one takes '_' then.
+				bool innerNeedsStar = false;
+				for (size_t i = 0; i < in.Children.size(); i++)
+				{
+					const Inline& child = in.Children[i];
+					if (!IsSpan(child) || (child.Kind == InlineKind::Strong) != (width == 2))
+						continue;
+					auto alnumAt = [&](size_t k, bool front) {
+						if (k >= in.Children.size() || in.Children[k].Kind != InlineKind::Text || in.Children[k].Text.empty())
+							return false;
+						const std::string& t = in.Children[k].Text;
+						return std::isalnum((unsigned char)(front ? t.front() : t.back())) != 0;
+					};
+					innerNeedsStar |= (i > 0 && alnumAt(i - 1, false)) || alnumAt(i + 1, true);
+				}
+				char d = '*';
+				if ((taken('*') || innerNeedsStar) && !intraword && !taken('_'))
+					d = '_';
+				used = d;
+				Open.push_back({ d, width });
+				const std::string body = Inlines(in.Children, false);
+				Open.pop_back();
+				const std::string run(width, d);
+				return run + body + run;
+			}
+
+			std::string One(const Inline& in, bool lineStart)
+			{
+				switch (in.Kind)
+				{
+				case InlineKind::Text: return EscapeText(in.Text, lineStart);
+				case InlineKind::Emphasis:
+				case InlineKind::Strong:
+				{
+					char used = 0;
+					return Span(in, false, false, 0, used);
+				}
+				case InlineKind::Code:
+				{
+					std::string span = WriteCodeSpan(in.Text);
+					if (InCell)
+					{
+						// A table splits its rows on '|' before reading the
+						// cells, code spans included.
+						std::string escaped;
+						for (char c : span)
+						{
+							if (c == '|')
+								escaped += '\\';
+							escaped += c;
+						}
+						span = std::move(escaped);
+					}
+					return span;
+				}
+				case InlineKind::Link: return "[" + Inlines(in.Children, false) + "](" + WriteUrl(in.Target) + ")";
+				case InlineKind::Image: return "![" + EscapeText(in.Text, false) + "](" + WriteUrl(in.Target) + ")";
+				case InlineKind::DocLink:
+				{
+					if (DocLink)
+					{
+						const Inline replaced = DocLink(in);
+						if (replaced.Kind != InlineKind::DocLink)
+							return One(replaced, lineStart);
+					}
+					std::string body = DocLinkText(in.Target);
+					if (!in.Text.empty())
+						body += "|" + DocLinkText(in.Text);
+					return "[[" + body + "]]";
+				}
+				}
+				return {};
+			}
+
+			// The blocks as lines, a blank line between two blocks (none
+			// between a tight list item's blocks).
+			void Blocks(const std::vector<Block>& blocks, bool tight, std::vector<std::string>& out)
+			{
+				const Block* previous = nullptr;
+				char bullet = '-', delimiter = '.';
+				for (const Block& b : blocks)
+				{
+					if (previous)
+						if (!tight)
+							out.emplace_back();
+					if (b.Kind == BlockKind::List)
+					{
+						// Two lists in a row with the same marker would read as
+						// one: alternate the marker.
+						if (previous && previous->Kind == BlockKind::List && previous->Ordered == b.Ordered)
+						{
+							if (b.Ordered)
+								delimiter = delimiter == '.' ? ')' : '.';
+							else
+								bullet = bullet == '-' ? '*' : '-';
+						}
+						else
+						{
+							bullet = '-';
+							delimiter = '.';
+						}
+					}
+					One(b, bullet, delimiter, out);
+					previous = &b;
+				}
+			}
+
+			static void Prefixed(const std::vector<std::string>& lines, std::string_view first, std::string_view rest, bool blankPrefix, std::vector<std::string>& out)
+			{
+				for (size_t i = 0; i < lines.size(); i++)
+				{
+					const std::string_view prefix = i == 0 ? first : rest;
+					if (lines[i].empty() && !blankPrefix && i > 0)
+						out.emplace_back();
+					else
+					{
+						std::string line = std::string(prefix) + lines[i];
+						while (!line.empty() && line.back() == ' ' && lines[i].empty())
+							line.pop_back();
+						out.push_back(std::move(line));
+					}
+				}
+				if (lines.empty())
+				{
+					std::string line(first);
+					while (!line.empty() && line.back() == ' ')
+						line.pop_back();
+					out.push_back(std::move(line));
+				}
+			}
+
+			void One(const Block& b, char bullet, char delimiter, std::vector<std::string>& out)
+			{
+				switch (b.Kind)
+				{
+				case BlockKind::Heading:
+				{
+					const std::string text = Inlines(b.Inlines, false);
+					out.push_back(std::string((size_t)std::clamp(b.Level, 1, 6), '#') + (text.empty() ? "" : " " + text));
+					break;
+				}
+				case BlockKind::Paragraph: out.push_back(Inlines(b.Inlines, true)); break;
+				case BlockKind::Code:
+				{
+					std::string fence;
+					if (b.Info.find('`') != std::string::npos)
+						fence = std::string(std::max<size_t>(3, LongestRun(b.Text, '~') + 1), '~') + b.Info + "\n" + b.Text + "\n"
+							+ std::string(std::max<size_t>(3, LongestRun(b.Text, '~') + 1), '~');
+					else
+						fence = CodeFence(b.Text, b.Info);
+					size_t at = 0;
+					while (at <= fence.size())
+					{
+						const size_t nl = fence.find('\n', at);
+						out.push_back(fence.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+						if (nl == std::string::npos)
+							break;
+						at = nl + 1;
+					}
+					break;
+				}
+				case BlockKind::Rule: out.push_back("---"); break;
+				case BlockKind::List:
+				{
+					int number = b.Start;
+					for (size_t i = 0; i < b.Children.size(); i++)
+					{
+						if (i > 0 && !b.Tight)
+							out.emplace_back();
+						const std::string marker = b.Ordered ? std::to_string(number++) + delimiter + " " : std::string(1, bullet) + " ";
+						std::vector<std::string> lines;
+						Blocks(b.Children[i].Children, b.Tight, lines);
+						Prefixed(lines, marker, std::string(marker.size(), ' '), true, out);
+					}
+					break;
+				}
+				case BlockKind::ListItem:
+				{
+					std::vector<std::string> lines;
+					Blocks(b.Children, true, lines);
+					out.insert(out.end(), lines.begin(), lines.end());
+					break;
+				}
+				case BlockKind::Quote:
+				{
+					std::vector<std::string> lines;
+					if (!b.Info.empty())
+					{
+						std::string kind = b.Info;
+						for (char& c : kind)
+							c = (char)std::toupper((unsigned char)c);
+						lines.push_back("[!" + kind + "]");
+					}
+					Blocks(b.Children, false, lines);
+					Prefixed(lines, "> ", "> ", true, out);
+					break;
+				}
+				case BlockKind::Table:
+				{
+					InCell = true;
+					auto row = [&](const std::vector<std::vector<Inline>>& cells, size_t columns) {
+						std::string line = "|";
+						for (size_t c = 0; c < columns; c++)
+							line += " " + (c < cells.size() ? Inlines(cells[c], false) : std::string()) + " |";
+						return line;
+					};
+					const size_t columns = b.Aligns.size();
+					if (!b.Rows.empty())
+						out.push_back(row(b.Rows[0], columns));
+					std::string align = "|";
+					for (Align a : b.Aligns)
+						align += a == Align::Left ? " :-- |" : a == Align::Right ? " --: |" : a == Align::Centre ? " :-: |" : " --- |";
+					out.push_back(align);
+					for (size_t r = 1; r < b.Rows.size(); r++)
+						out.push_back(row(b.Rows[r], columns));
+					InCell = false;
+					break;
+				}
+				}
+			}
+		};
+
+	} // namespace
+
+	std::string WriteGfm(const Document& doc, const DocLinkWriter& docLink)
+	{
+		GfmWriter writer{ docLink, false, {} };
+		std::vector<std::string> lines;
+		writer.Blocks(doc.Blocks, false, lines);
+		std::string out;
+		for (const std::string& line : lines)
+			out += line + "\n";
+		return out;
 	}
 
 	std::string DocLinkText(std::string_view text)

@@ -249,8 +249,57 @@ namespace lantern_doc_model_tests {
 		CHECK(doc::SitePath("type:Foo") == "type/Foo.html");
 		CHECK(doc::SitePath("page:editor/viewport") == "manual/editor/viewport.html");
 		CHECK(doc::SitePath("index:cvars") == "index/cvars.html");
-		CHECK(doc::SitePath("cmd:a b/c") == "cmd/a~20b~2Fc.html");
+		CHECK(doc::SitePath("cmd:a b/c") == "cmd/a~20b/c.html");
+		CHECK(doc::SitePath("module:@std/csv") == "module/std/csv.html");
+		CHECK(doc::SitePath("export:@std/csv.encode") == "export/std/csv.encode.html");
+		CHECK(doc::SitePath("type:@") == "type/~40.html");
 		CHECK(doc::SitePath("member:Foo.Bar_baz") == "member/Foo.Bar_baz.html");
+		CHECK(doc::SitePath("type:loom::Pool") == "type/loom.Pool.html");
+		CHECK(doc::SitePath("member:loom::Pool.Submit") == "member/loom.Pool.Submit.html");
+		CHECK(doc::SitePath("type:a:::b") == "type/a.~3Ab.html");
+		CHECK(doc::SitePath("loom/type:loom::Pool") == "loom/type/loom.Pool.html");
+	}
+
+	TEST_CASE("docs: a relative link to a manual page's source file names that page")
+	{
+		doc::Database db;
+		auto page = [](const char* id, const char* source) {
+			doc::Entry e;
+			e.Id = id;
+			e.Kind = "page";
+			e.Name = id;
+			e.Source = source;
+			return e;
+		};
+		db.Add({ page("page:scripting", "docs/manual/scripting.md:1"), page("page:syntax", "docs/manual/syntax.md:1"),
+			page("page:guide/setup", "docs/manual/guide/setup.md:1") });
+		const doc::Entry& from = *db.Find("page:guide/setup");
+		CHECK(doc::RelativePageTarget(from, "../syntax.md#classes", db) == "page:syntax#classes");
+		CHECK(doc::RelativePageTarget(from, "./setup.md", db) == "page:guide/setup");
+		CHECK(doc::RelativePageTarget(from, "../missing.md", db).empty());
+		CHECK(doc::RelativePageTarget(from, "../../../outside.md", db).empty());
+		CHECK(doc::RelativePageTarget(from, "https://x.test/a.md", db).empty());
+		CHECK(!doc::IsRelativePageLink("#anchor"));
+		CHECK(!doc::IsRelativePageLink("/abs/a.md"));
+		CHECK(!doc::IsRelativePageLink("picture.png"));
+		CHECK(doc::IsRelativePageLink("a.md#x"));
+	}
+
+	TEST_CASE("docs: ids alike but for '::' and '.', or a leading '@', are a path collision")
+	{
+		doc::Database db;
+		auto type = [](const char* name) {
+			doc::Entry e;
+			e.Id = std::string("type:") + name;
+			e.Kind = "type";
+			e.Name = name;
+			return e;
+		};
+		db.Add({ type("a::b"), type("a.b"), type("c::d"), type("@std/x"), type("std/x") });
+		const std::vector<std::string> collisions = doc::PathCollisions(db);
+		REQUIRE(collisions.size() == 2);
+		CHECK(collisions[0] == "type:a.b and type:a::b are both type/a.b.html");
+		CHECK(collisions[1] == "type:@std/x and type:std/x are both type/std/x.html");
 	}
 
 	TEST_CASE("docs: two ids never share a site path, and no page leaves its folder")
@@ -262,6 +311,8 @@ namespace lantern_doc_model_tests {
 		CHECK(doc::SitePath("page:a//b") == "manual/a/~/b.html");
 		CHECK(doc::SitePath("page:/abs") == "manual/~/abs.html");
 		CHECK(doc::SitePath("page:./x") == "manual/~2E/x.html");
+		CHECK(doc::SitePath("page:::/x") == "manual/~3A~3A/x.html");
+		CHECK(doc::SitePath("page::::/x") == "manual/.~3A/x.html");
 	}
 
 	TEST_CASE("docs: a brief never ends inside code or a doc link")

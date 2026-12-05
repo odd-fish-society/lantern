@@ -71,6 +71,11 @@ const kCommandHelp: { [string]: string } = {
   --project <file>      the project's docs.cluau (default ./docs.cluau)
   --set <name=value>    a value the project reads with lantern.var; repeatable
   --out <dir>           the site's directory (default the project's site option, else ./site)
+  --format <html|markdown>  markdown: each project's pages as GitHub-flavoured Markdown
+                        and its manifest.json, under <out>/<project>/, for a site that
+                        renders them itself
+  --base <url>          markdown: each link's prefix, "{project}" the target's project
+                        (default /docs/{project}/)
   --serve               serve the site once it is rendered
   --port <n>            the port --serve listens on (default 8040)
 ]],
@@ -289,6 +294,25 @@ const cmdRender = function(list: { string }): number {
 		fail("render: no databases (name them, or declare them in docs.cluau)")
 	}
 	const options = project != nil && (project :: Project).options || {}
+	const format = args.options.format || "html"
+	if (format == "markdown") {
+		const out = args.options.out || "markdown"
+		const pages, errors = siteLib.exportMarkdown({
+			databases = databases,
+			project = project != nil && (project :: Project).name || nil,
+			vocabulary = project != nil && projectLib.vocabularyJson(project :: Project) || nil,
+			out = out,
+			base = args.options.base || "/docs/{project}/",
+		})
+		for (_, e in ipairs(errors)) {
+			util.err(e)
+		}
+		print(`lantern render: {pages} Markdown page(s), {#databases} database(s) -> {path.absolute(out)}{#errors > 0 && ` - {#errors} error(s)` || ""}`)
+		return if (#errors > 0) 1 else 0
+	}
+	if (format != "html") {
+		fail(`render: --format {format}: html or markdown`)
+	}
 	const title = options.title || (project != nil && (project :: Project).name) || "Lantern"
 	const out = args.options.out || options.site || "site"
 	const pages, errors = siteLib.render({

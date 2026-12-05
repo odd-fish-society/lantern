@@ -6,6 +6,7 @@
 // brief is a prefix of the flattened first paragraph, and a rendered page
 // is well-formed enough to render twice the same.
 
+#include "Fixtures.h"
 #include "hamr/test.h"
 #include "lantern/Html.h"
 #include "lantern/Markdown.h"
@@ -72,9 +73,65 @@ namespace lantern_fuzz_tests {
 			return text;
 		}
 
+		bool IsSpan(const md::Inline& in) { return in.Kind == md::InlineKind::Emphasis || in.Kind == md::InlineKind::Strong; }
+
+		bool AlnumEdge(const std::vector<md::Inline>& inlines, size_t i)
+		{
+			auto alnum = [&](size_t k, bool front) {
+				if (k >= inlines.size() || inlines[k].Kind != md::InlineKind::Text || inlines[k].Text.empty())
+					return false;
+				return std::isalnum((unsigned char)(front ? inlines[k].Text.front() : inlines[k].Text.back())) != 0;
+			};
+			return (i > 0 && alnum(i - 1, false)) || alnum(i + 1, true);
+		}
+
+		// Whether no emphasis (or strong) inside a word holds, at any depth,
+		// one of its own kind inside a word.
+		bool SpellableInlines(const std::vector<md::Inline>& inlines, bool emphasisInWord, bool strongInWord)
+		{
+			for (size_t i = 0; i < inlines.size(); i++)
+			{
+				const md::Inline& in = inlines[i];
+				bool em = emphasisInWord, strong = strongInWord;
+				if (IsSpan(in) && AlnumEdge(inlines, i))
+				{
+					bool& open = in.Kind == md::InlineKind::Emphasis ? em : strong;
+					if (open)
+						return false;
+					open = true;
+				}
+				if (!SpellableInlines(in.Children, em, strong))
+					return false;
+			}
+			return true;
+		}
+
+		bool Spellable(const std::vector<md::Block>& blocks)
+		{
+			for (const md::Block& b : blocks)
+			{
+				if (!SpellableInlines(b.Inlines, false, false) || !Spellable(b.Children))
+					return false;
+				for (const auto& row : b.Rows)
+					for (const auto& cell : row)
+						if (!SpellableInlines(cell, false, false))
+							return false;
+			}
+			return true;
+		}
+
 		void CheckDocument(const std::string& text)
 		{
 			const md::Document doc = md::Parse(text);
+			// Written as GFM, the document reads back the same - unless it
+			// nests emphasis in emphasis inside words, which no choice of
+			// delimiters spells.
+			if (Spellable(doc.Blocks))
+			{
+				const std::string gfm = md::WriteGfm(doc);
+				INFO("text: " << text << "\ngfm: " << gfm);
+				CHECK(lantern_test_fixtures::Dump(md::Parse(gfm)) == lantern_test_fixtures::Dump(doc));
+			}
 			std::set<std::string> anchors;
 			for (const md::Heading& h : md::Outline(doc))
 			{
@@ -128,19 +185,31 @@ namespace lantern_fuzz_tests {
 		}
 	}
 
-	TEST_CASE("fuzz: site paths stay inside their folder and never collide")
+	// The id SitePath writes the same path for: "::" in the name (after the
+	// kind's ':') read as '.', a leading '@' dropped.
+	std::string DotForm(std::string id)
+	{
+		// (Only a leading '@' with more after it: a bare "@" is a name.)
+		if (const size_t colon = id.find(':'); colon + 2 < id.size() && id[colon + 1] == '@')
+			id.erase(colon + 1, 1);
+		for (size_t at = id.find("::", id.find(':') + 1); at != std::string::npos; at = id.find("::", at + 1))
+			id.replace(at, 2, ".");
+		return id;
+	}
+
+	TEST_CASE("fuzz: site paths stay inside their folder, and only ids alike but for '::' and '.' or a leading '@' collide")
 	{
 		Rng rng{ 42 };
 		std::set<std::string> paths;
 		std::set<std::string> ids;
-		static const char kChars[] = "aZ09._-/~<>:| \x80\xFF";
+		static const char kChars[] = "aZ09._-/~<>:|@ \x80\xFF";
 		for (int i = 0; i < 20000; i++)
 		{
 			std::string id = rng.Below(2) ? "page:" : "type:";
 			const size_t n = 1 + rng.Below(8);
 			for (size_t k = 0; k < n; k++)
 				id += kChars[rng.Below(sizeof(kChars) - 1)];
-			if (!ids.insert(id).second)
+			if (!ids.insert(DotForm(id)).second)
 				continue;
 			const std::string path = doc::SitePath(id);
 			CHECK(paths.insert(path).second);

@@ -29,7 +29,62 @@ export type SiteOptions = {
 	files: { [string]: string },
 }
 
+// What `exportMarkdown` reads and where it writes.
+export type ExportOptions = {
+	databases: { string },
+	project: string?,
+	vocabulary: string?,
+	out: string,
+	// Each link's prefix: "{project}" is the target's project folder.
+	base: string,
+}
+
 const M = {}
+
+// An entry's page: what the doc model writes, then the pages that link it.
+function M.entryMarkdown(db: any, e: Entry): string { // allow-any: the native database
+	let md = db:page(e.id) :: string
+	const backlinks = db:backlinks(e.id)
+	if (#backlinks > 0 && e.kind != "type") {
+		md = md .. "## Linked from\n\n"
+		for (i = 1, math.min(#backlinks, 20)) {
+			md = md .. "- [[" .. string.gsub(backlinks[i].id, "|", "\\|") .. "]]\n"
+		}
+	}
+	return md
+}
+
+// A page's heading anchors, in order.
+function M.anchors(markdown: string): { string } {
+	const list: { string } = {}
+	for (_, h in ipairs(native.analyze(markdown).outline)) {
+		table.insert(list, h.anchor)
+	}
+	return list
+}
+
+// The databases as one: the database, each file's summary, the errors.
+const load = function(databases: { string }, project: string?, vocabulary: string?): (any, { any }, { string }) { // allow-any: native values
+	const db = native.database()
+	if (project != nil) {
+		db:addFile(native.writeDatabase({ project = project, vocabulary = vocabulary, plugin = "", build = "", sections = {}, entries = {} }))
+	}
+	const summaries: { any } = {} // allow-any: addFile's summaries
+	for (_, file in ipairs(databases)) {
+		const ok, result = pcall(function() {
+			return db:addFile(fs.read(file))
+		})
+		if (!ok) {
+			return db, summaries, { `{file}: {result}` }
+		}
+		table.insert(summaries, result)
+	}
+	const errors: { string } = {}
+	for (_, message in ipairs(db:pathCollisions())) {
+		table.insert(errors, `{message} - rename one`)
+	}
+	return db, summaries, errors
+}
 
 const kReserved: { [string]: boolean } = {}
 for (_, word in ipairs({ "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else",
@@ -55,21 +110,13 @@ function M.boostObject(boosts: { { kind: string, boost: number } }): string {
 
 // Renders the site; the number of pages and the errors (sorted, each once).
 function M.render(options: SiteOptions): (number, { string }) {
-	const errors: { string } = {}
-	const db = native.database()
-	if (options.project != nil) {
-		db:addFile(native.writeDatabase({ project = options.project, vocabulary = options.vocabulary, plugin = "", build = "", sections = {}, entries = {} }))
+	const db, summaries, errors = load(options.databases, options.project, options.vocabulary)
+	if (#summaries < #options.databases) {
+		return 0, errors
 	}
 	let sections: { Section } = {}
 	let build = ""
-	for (_, file in ipairs(options.databases)) {
-		const ok, result = pcall(function() {
-			return db:addFile(fs.read(file))
-		})
-		if (!ok) {
-			return 0, { `{file}: {result}` }
-		}
-		const d = result :: any // allow-any: addFile's summary
+	for (_, d in ipairs(summaries)) {
 		if (#sections == 0) {
 			sections = d.sections
 		}
@@ -106,25 +153,36 @@ function M.render(options: SiteOptions): (number, { string }) {
 		pages += 1
 	}
 
-	emit("home", "Home", db:home(sections, options.homeTitle, options.intro))
+	// Every page's Markdown first: a link's `#anchor` is checked against
+	// its target page's headings.
+	const queue: { { id: string, title: string, markdown: string } } = {}
+	table.insert(queue, { id = "home", title = "Home", markdown = db:home(sections, options.homeTitle, options.intro) })
 	for (_, p in ipairs(db:projects())) {
 		if (p.project != db:projects()[1].project) {
-			emit(`{p.project}/home`, p.project, db:projectHome(p.project))
+			table.insert(queue, { id = `{p.project}/home`, title = p.project, markdown = db:projectHome(p.project) })
 		}
 	}
 	for (_, index in ipairs(db:indexPages())) {
-		emit(index.id, index.title, db:index(index.id))
+		table.insert(queue, { id = index.id, title = index.title, markdown = db:index(index.id) })
+	}
+	const entryPages: { [string]: string } = {}
+	for (_, e in ipairs(db:all())) {
+		entryPages[e.id] = M.entryMarkdown(db, e)
+	}
+	const anchors: { [string]: { string } } = {}
+	for (_, page in ipairs(queue)) {
+		anchors[page.id] = M.anchors(page.markdown)
+	}
+	for (id, md in pairs(entryPages)) {
+		anchors[id] = M.anchors(md)
+	}
+	renderer:setAnchors(anchors)
+	for (_, page in ipairs(queue)) {
+		emit(page.id, page.title, page.markdown)
 	}
 	const search: { string } = {}
 	for (_, e in ipairs(db:all())) {
-		let md = db:page(e.id)
-		const backlinks = db:backlinks(e.id)
-		if (#backlinks > 0 && e.kind != "type") {
-			md = md .. "## Linked from\n\n"
-			for (i = 1, math.min(#backlinks, 20)) {
-				md = md .. "- [[" .. string.gsub(backlinks[i].id, "|", "\\|") .. "]]\n"
-			}
-		}
+		const md = entryPages[e.id]
 		const name = db:displayName(e.id)
 		emit(e.id, name, md)
 		// In a combined site, another project's result says whose it is.
@@ -162,6 +220,227 @@ function M.render(options: SiteOptions): (number, { string }) {
 		}
 	}
 	return pages, unique
+}
+
+// ---- the Markdown export ----------------------------------------------------
+
+// The manifest's layout version: a site refuses one it does not know.
+const kManifestSchema = 1
+
+const jsonList = function(items: { string }, indent: string): string {
+	if (#items == 0) {
+		return "[]"
+	}
+	return "[\n" .. indent .. "\t" .. table.concat(items, ",\n" .. indent .. "\t") .. "\n" .. indent .. "]"
+}
+
+// An object from { key, JSON value } pairs, in their order (an empty value
+// leaves its key out).
+const jsonObject = function(fields: { { string } }, indent: string): string {
+	const parts: { string } = {}
+	for (_, f in ipairs(fields)) {
+		if (f[2] != "") {
+			table.insert(parts, native.jsonString(f[1]) .. ": " .. f[2])
+		}
+	}
+	return "{\n" .. indent .. "\t" .. table.concat(parts, ",\n" .. indent .. "\t") .. "\n" .. indent .. "}"
+}
+
+const jsonText = function(text: string?): string {
+	return if (text == nil || text == "") "" else native.jsonString(text :: string)
+}
+
+// `project/kind:name` for every id, the default project's too.
+const qualify = function(project: string, id: string): string {
+	return if (string.match(id, "^[^:/]*/") != nil) id else `{project}/{id}`
+}
+
+type ExportPage = { id: string, title: string, markdown: string, role: string, entry: Entry? }
+type Reach = { project: string, version: string }
+type ProjectInfo = { project: string, version: string, commit: string, build: string, reached: { Reach }, sections: { Section }, pages: { ExportPage } }
+
+// Writes each project's pages as GitHub-flavoured Markdown with absolute,
+// extensionless links, and its manifest.json, under `out/<project folder>/`;
+// the number of pages and the errors (sorted, each once).
+function M.exportMarkdown(options: ExportOptions): (number, { string }) {
+	const db, summaries, loadErrors = load(options.databases, options.project, options.vocabulary)
+	if (#summaries < #options.databases) {
+		return 0, loadErrors
+	}
+	const errors: { string } = loadErrors
+	// Every page of the export lives in its project's folder: a database
+	// that names no project (a fragment, or one older than projects) has
+	// none.
+	for (i, d in ipairs(summaries)) {
+		if (d.project == nil || d.project == "") {
+			table.insert(errors, `{options.databases[i]}: the database names no project - build it with \`lantern build\` from a project`)
+		}
+	}
+	if (#errors > 0) {
+		return 0, errors
+	}
+
+	// Each project's facts, and its sections (a project built in several
+	// plugins lists its sections in each).
+	const projects: { ProjectInfo } = {}
+	const byName: { [string]: ProjectInfo } = {}
+	for (_, p in ipairs(db:projects())) {
+		const info: ProjectInfo = { project = p.project, version = p.version, commit = "", build = "", reached = {}, sections = {}, pages = {} }
+		table.insert(projects, info)
+		byName[p.project] = info
+	}
+	for (_, d in ipairs(summaries)) {
+		const info = byName[d.project]
+		if (info == nil) {
+			continue
+		}
+		if (info.commit == "") {
+			info.commit = d.commit
+		}
+		if (info.build == "") {
+			info.build = d.build
+		}
+		for (_, r in ipairs(d.reached)) {
+			table.insert(info.reached, r)
+		}
+		for (_, sec in ipairs(d.sections)) {
+			let known = false
+			for (_, have in ipairs(info.sections)) {
+				known = known || have.id == sec.id
+			}
+			if (!known) {
+				table.insert(info.sections, sec)
+			}
+		}
+	}
+
+	// The pages, each in its project: home, the index pages, the entries.
+	const projectOf = function(id: string): string {
+		return db:pagePath(id).project :: string
+	}
+	for (_, info in ipairs(projects)) {
+		const id = if (info.project == db:projects()[1].project) "home" else `{info.project}/home`
+		table.insert(info.pages, { id = id, title = info.project, markdown = db:projectHome(info.project), role = "home" })
+	}
+	for (_, index in ipairs(db:indexPages())) {
+		const info = byName[projectOf(index.id)]
+		if (info != nil) {
+			table.insert(info.pages, { id = index.id, title = index.title, markdown = db:index(index.id), role = "index" })
+		}
+	}
+	for (_, e in ipairs(db:all())) {
+		const info = byName[projectOf(e.id)]
+		if (info != nil) {
+			const role = if (e.section != nil && e.section != "") "page" else "entry"
+			table.insert(info.pages, { id = e.id, title = db:displayName(e.id), markdown = M.entryMarkdown(db, e), role = role, entry = e })
+		}
+	}
+
+	// `[[id#anchor]]` is checked against the target page's headings.
+	const anchors: { [string]: { string } } = {}
+	for (_, info in ipairs(projects)) {
+		for (_, page in ipairs(info.pages)) {
+			anchors[page.id] = M.anchors(page.markdown)
+		}
+	}
+	const renderer = native.renderer(db, false)
+	renderer:setAnchors(anchors)
+
+	fs.remove(options.out, true)
+	fs.mkdir(options.out)
+	let count = 0
+	for (_, info in ipairs(projects)) {
+		const folder = db:pagePath(if (info.project == db:projects()[1].project) "home" else `{info.project}/home`).folder :: string
+		const pageRows: { string } = {}
+		for (_, page in ipairs(info.pages)) {
+			renderer:begin(page.id)
+			const out = renderer:markdown(page.markdown, options.base)
+			const place = db:pagePath(page.id)
+			const file = if (place.path == "") "index.md" else place.path .. ".md"
+			const ok, err = pcall(util.writeFile, path.join(options.out, folder, file), out.text)
+			if (!ok) {
+				table.insert(errors, `{page.id}: {err}`)
+			}
+			count += 1
+			const headings: { string } = {}
+			for (_, h in ipairs(out.headings)) {
+				table.insert(headings, `\{ "level": {h.level}, "text": {native.jsonString(h.text)}, "anchor": {native.jsonString(h.anchor)} \}`)
+			}
+			const e = page.entry
+			table.insert(pageRows, jsonObject({
+				{ "id", native.jsonString(qualify(info.project, page.id)) },
+				{ "role", native.jsonString(page.role) },
+				{ "path", native.jsonString(place.path) },
+				{ "file", native.jsonString(file) },
+				{ "title", native.jsonString(page.title) },
+				{ "name", jsonText(e != nil && (e :: Entry).name || nil) },
+				{ "kind", jsonText(e != nil && (e :: Entry).kind || nil) },
+				{ "kindLabel", jsonText(e != nil && db:kindLabel(page.id) || nil) },
+				{ "brief", jsonText(e != nil && (e :: Entry).brief || nil) },
+				{ "source", jsonText(e != nil && (e :: Entry).source || nil) },
+				{ "headings", jsonList(headings, "\t\t\t") },
+			}, "\t\t"))
+		}
+
+		table.sort(info.sections, function(a: Section, b: Section): boolean {
+			return a.order < b.order
+		})
+		const sectionRows: { string } = {}
+		for (_, sec in ipairs(info.sections)) {
+			const ids: { string } = {}
+			for (_, e in ipairs(db:sectionPages(sec.id, info.project))) {
+				table.insert(ids, native.jsonString(qualify(info.project, e.id)))
+			}
+			if (#ids > 0) {
+				table.insert(sectionRows, jsonObject({
+					{ "id", native.jsonString(sec.id) },
+					{ "title", native.jsonString(sec.title) },
+					{ "order", tostring(sec.order) },
+					{ "pages", jsonList(ids, "\t\t\t") },
+				}, "\t\t"))
+			}
+		}
+		const indexIds: { string } = {}
+		for (_, page in ipairs(info.pages)) {
+			if (page.role == "index") {
+				table.insert(indexIds, native.jsonString(qualify(info.project, page.id)))
+			}
+		}
+		const reachedRows: { string } = {}
+		for (_, r in ipairs(info.reached)) {
+			table.insert(reachedRows, `\{ "project": {native.jsonString(r.project)}, "version": {native.jsonString(r.version)} \}`)
+		}
+		const boosts: { string } = {}
+		for (_, b in ipairs(db:searchBoosts(info.project))) {
+			table.insert(boosts, `\{ "kind": {native.jsonString(b.kind)}, "boost": {b.boost} \}`)
+		}
+		const manifest = jsonObject({
+			{ "schema", tostring(kManifestSchema) },
+			{ "project", native.jsonString(info.project) },
+			{ "folder", native.jsonString(folder) },
+			{ "version", native.jsonString(info.version) },
+			{ "commit", native.jsonString(info.commit) },
+			{ "build", native.jsonString(info.build) },
+			{ "reached", jsonList(reachedRows, "\t") },
+			{ "sections", jsonList(sectionRows, "\t") },
+			{ "indexes", jsonList(indexIds, "\t") },
+			{ "searchBoosts", jsonList(boosts, "\t") },
+			{ "pages", jsonList(pageRows, "\t") },
+		}, "") .. "\n"
+		util.writeFile(path.join(options.out, folder, "manifest.json"), manifest)
+	}
+
+	for (_, e in ipairs(renderer:errors())) {
+		table.insert(errors, e)
+	}
+	table.sort(errors)
+	const unique: { string } = {}
+	for (_, e in ipairs(errors)) {
+		if (unique[#unique] != e) {
+			table.insert(unique, e)
+		}
+	}
+	return count, unique
 }
 
 return M

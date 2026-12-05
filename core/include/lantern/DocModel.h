@@ -429,4 +429,36 @@ namespace lantern::doc {
 	// The same with the general kinds' folders (a manual page's is "manual").
 	std::string SitePath(std::string_view id);
 
+	// Where an id's page is in a site that gives every project its own
+	// folder: the project (the default one for an id without a project),
+	// its folder's name, and the page's path in it without ".html"
+	// ("type/loom.Pool", "manual/guide/setup", "index/cvars"; home "").
+	struct PagePlace
+	{
+		// The id's project.
+		std::string Project;
+		// The project's folder: its name as a file name.
+		std::string Folder;
+		// The page in the folder, without ".html"; "" for the home page.
+		std::string Path;
+	};
+	// Where `id`'s page is when every project has its own folder.
+	PagePlace PagePath(std::string_view id, const Database& db);
+
+	// Whether a link target is a relative link to a Markdown file
+	// ("syntax.md", "../guide/setup.md#install"): no scheme, not an anchor
+	// or an absolute path, its path ending ".md".
+	bool IsRelativePageLink(std::string_view target);
+	// A relative link written on `from`'s page to another manual page's
+	// source file, as that page's id and the link's anchor
+	// ("page:syntax#classes", from docs/manual/scripting.md to
+	// docs/manual/syntax.md); "" when no page of `from`'s project has that
+	// source.
+	std::string RelativePageTarget(const Entry& from, std::string_view target, const Database& db);
+
+	// Ids of one database that share a site path ("type:a::b and type:a.b
+	// are both type/a.b.html"), one message per path after its first id, in
+	// id order. SitePath maps "::" to '.', so distinctness is this check.
+	std::vector<std::string> PathCollisions(const Database& db);
+
 } // namespace lantern::doc

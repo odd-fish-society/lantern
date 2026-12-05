@@ -148,6 +148,20 @@ namespace lantern::md {
 	// A doc link's id or label as written inside `[[...]]`: a '|' escaped.
 	std::string DocLinkText(std::string_view text);
 
+	// What a doc link is written as: a Link or Text inline put in its place
+	// (a DocLink is written back as `[[...]]`).
+	using DocLinkWriter = std::function<Inline(const Inline& docLink)>;
+
+	// The document as GitHub-flavoured Markdown that reads back as the same
+	// blocks and inlines - with this parser and with a CommonMark/GFM one -
+	// for a site that renders Lantern's pages itself. Each paragraph is one
+	// line; text escapes every character either parser could read as syntax
+	// (raw HTML, entities, strikethrough, GFM's bare-url and e-mail
+	// autolinks, a block marker at a paragraph's start); bullets alternate
+	// between adjacent lists so they stay apart. Without a writer, doc links
+	// stay doc links.
+	std::string WriteGfm(const Document& doc, const DocLinkWriter& docLink = {});
+
 	// A link target safe to follow: a relative path or `#anchor`, or one of
 	// the schemes http, https, mailto and ftp. (`javascript:`, `data:` and
 	// the rest are not.)

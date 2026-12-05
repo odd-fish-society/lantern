@@ -85,6 +85,25 @@ namespace lantern::html {
 		// are errors ("<page>:<line>: <message>").
 		std::string Page(std::string_view markdown);
 
+		// A page written as Markdown (Markdown()).
+		struct GfmPage
+		{
+			// The page's GitHub-flavoured Markdown.
+			std::string Text;
+			// Every heading in document order, with the anchor Page gives it
+			// and its text as written.
+			std::vector<md::Heading> Headings;
+		};
+		// The page as GitHub-flavoured Markdown, for a site with its own
+		// renderer (md::WriteGfm): its doc links resolved as Page resolves
+		// them (the same errors), each an absolute link - `base` with
+		// "{project}" replaced by the target's project folder, then its
+		// doc::PagePath ("/docs/{project}/" -> "/docs/loom/type/loom.Pool");
+		// a dead link, an unsafe link or image is its text.
+		GfmPage Markdown(std::string_view markdown, std::string_view base);
+		// The absolute link to an id (and its `#anchor`) in such a site.
+		std::string AbsoluteHref(std::string_view target, std::string_view base) const;
+
 		// The navigation: each section's pages under its title (a section
 		// without pages is left out), then the reference's index pages;
 		// `current` is marked.
@@ -97,6 +116,14 @@ namespace lantern::html {
 
 	private:
 		bool HasAnchor(std::string_view id, std::string_view anchor) const;
+		// A Markdown link's target as written on the current page: an
+		// in-page `#anchor` checked against the page's headings, a relative
+		// link to a manual page's source file made the page's link (relative
+		// with an empty `base`, else absolute) - both errors when they name
+		// nothing; anything else as it is.
+		std::string LinkHref(std::string_view target, std::string_view base);
+		void ResolveForGfm(std::vector<md::Inline>& inlines, std::string_view base);
+		void ResolveForGfm(std::vector<md::Block>& blocks, std::string_view base);
 		// The id a link names from the current page (its project's first).
 		std::string Target(std::string_view id) const;
 

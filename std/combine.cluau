@@ -30,6 +30,9 @@ function M.check(files: { string }): { string } {
 		}
 		madeAgainst[summary.project] = reach
 	}
+	for (_, message in ipairs(db:pathCollisions())) {
+		table.insert(errors, `{message} - rename one`)
+	}
 	const versions: { [string]: string } = {}
 	for (_, p in ipairs(db:projects())) {
 		versions[p.project] = p.version

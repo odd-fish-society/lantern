@@ -2,6 +2,7 @@
 // nested lists, callouts, tables), the inline spans (emphasis, code,
 // links, doc links, images, escapes).
 
+#include "Fixtures.h"
 #include "hamr/test.h"
 #include "lantern/Markdown.h"
 
@@ -12,6 +13,7 @@
 namespace lantern_markdown_tests {
 
 	using namespace lantern::md;
+	namespace md = lantern::md;
 
 TEST_CASE("markdown: headings, paragraphs and rules")
 {
@@ -348,6 +350,65 @@ TEST_CASE("markdown: a doc link's id may hold an escaped '|'")
 	REQUIRE(doc.Blocks[0].Rows.size() == 2);
 	REQUIRE(doc.Blocks[0].Rows[1][0].size() == 1);
 	CHECK(doc.Blocks[0].Rows[1][0][0].Target == "f:operator|");
+}
+
+TEST_CASE("markdown: a strong span inside emphasis keeps its closer to itself")
+{
+	const Document doc = Parse("*a **b** c* **y**\n");
+	REQUIRE(doc.Blocks.size() == 1);
+	const auto& in = doc.Blocks[0].Inlines;
+	REQUIRE(in.size() == 3);
+	CHECK(in[0].Kind == InlineKind::Emphasis);
+	CHECK(in[2].Kind == InlineKind::Strong);
+}
+
+TEST_CASE("markdown: an escaped backtick in a table cell opens no code span")
+{
+	const Document doc = Parse("| a | b |\n|---|---|\n| \\`x | y\\` |\n");
+	REQUIRE(doc.Blocks.size() == 1);
+	REQUIRE(doc.Blocks[0].Rows.size() == 2);
+	CHECK(doc.Blocks[0].Rows[1].size() == 2);
+}
+
+TEST_CASE("markdown: written as GFM, a document reads back the same")
+{
+	const char* const kTexts[] = {
+		"# Title\n\nA *para* with **strong**, ***both***, `code`, `` a ` b ``, ` x ` and [a (link)](https://x/(a) b).\n",
+		"- a\n  - b\n    1. c\n\n- d\n\n2024\\. x\n\n* other list\n",
+		"1. one\n2. two\n\n1) again\n",
+		"> [!NOTE]\n> a\n>\n> - b\n\n> plain\n",
+		"| a | b |\n|:--|--:|\n| `x\\|y` | [[a\\|b|c]] |\n| c \\| d | e |\n",
+		"```luau\nlocal x = 1\n\n-- after a blank line\n```\n\n~~~ `odd`\ncode\n~~~\n",
+		"&amp; &lt;b&gt; <https://a> https\\://bare www\\.x.y a\\@b.c ~~not~~ \\# not a heading\n",
+		"\\- not a list, \\+ nor this, 3\\. nor this\n\n\\> nor a quote\n",
+		"**y *x***, ***x* y**, __a__ and _b_, *a **b** c*\n",
+		"###### h6\n\n---\n\n![alt *text*](a b.png)\n",
+		"- item\n\n  ```cpp\n  int a;\n\n  int b;\n  ```\n- next\n",
+	};
+	for (const char* text : kTexts)
+	{
+		const md::Document doc = md::Parse(text);
+		const std::string gfm = md::WriteGfm(doc);
+		INFO("text: " << text << "\ngfm: " << gfm);
+		CHECK(lantern_test_fixtures::Dump(md::Parse(gfm)) == lantern_test_fixtures::Dump(doc));
+		CHECK(md::WriteGfm(md::Parse(gfm)) == gfm);
+	}
+}
+
+TEST_CASE("markdown: GFM output escapes what another parser would read as syntax")
+{
+	const std::string gfm = md::WriteGfm(md::Parse("<b>raw</b> &amp; http://x.y www.a.b c@d.e ~s~ | x\n\n- [[type:Foo]]\n"));
+	CHECK(gfm == "\\<b\\>raw\\</b\\> \\& http\\://x.y www\\.a.b c\\@d.e \\~s\\~ \\| x\n\n- [[type:Foo]]\n");
+	const std::string linked = md::WriteGfm(md::Parse("See [[type:Foo#a]] and [[type:Bar|the bar]].\n"), [](const md::Inline& link) {
+		md::Inline out;
+		out.Kind = md::InlineKind::Link;
+		out.Target = "/docs/p/" + link.Target;
+		md::Inline label;
+		label.Text = link.Text.empty() ? "Foo" : link.Text;
+		out.Children.push_back(label);
+		return out;
+	});
+	CHECK(linked == "See [Foo](/docs/p/type:Foo#a) and [the bar](/docs/p/type:Bar).\n");
 }
 
 } // namespace lantern_markdown_tests

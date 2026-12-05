@@ -134,7 +134,7 @@ namespace lantern::html {
 			case K::Code: out += "<code>" + Escape(in.Text) + "</code>"; break;
 			case K::Link:
 				if (md::IsSafeUrl(in.Target))
-					out += "<a href=\"" + Escape(in.Target) + "\">" + Inlines(in.Children) + "</a>";
+					out += "<a href=\"" + Escape(LinkHref(in.Target, {})) + "\">" + Inlines(in.Children) + "</a>";
 				else
 				{
 					m_Errors.push_back(m_CurrentPage + ": the link target " + in.Target + " is not a path or an http(s), mailto or ftp url");
@@ -285,6 +285,140 @@ namespace lantern::html {
 		for (const md::Diagnostic& d : doc.Diagnostics)
 			m_Errors.push_back(m_CurrentPage + ":" + std::to_string(d.Line) + ": " + d.Message);
 		return Blocks(doc.Blocks);
+	}
+
+	std::string Renderer::LinkHref(std::string_view target, std::string_view base)
+	{
+		const auto [file, anchor] = md::SplitAnchor(target);
+		if (file.empty())
+		{
+			// An in-page link: the page's own headings. Only an entry's page
+			// is checked - a home or index page shows other pages' briefs.
+			if (!anchor.empty() && m_Anchors && m_Db.Find(m_CurrentPage) && !HasAnchor(m_CurrentPage, anchor))
+				m_Errors.push_back(m_CurrentPage + ": the link " + std::string(target) + " names no heading of this page");
+			return std::string(target);
+		}
+		if (!doc::IsRelativePageLink(target))
+			return std::string(target);
+		const doc::Entry* from = m_Db.Find(m_CurrentPage);
+		if (!from)
+			return std::string(target);
+		const std::string resolved = doc::RelativePageTarget(*from, target, m_Db);
+		if (resolved.empty())
+		{
+			m_Errors.push_back(m_CurrentPage + ": the link " + std::string(target) + " names no manual page's source file");
+			return std::string(target);
+		}
+		const std::string_view id = md::SplitAnchor(resolved).first;
+		std::string href = resolved;
+		if (!anchor.empty() && m_Anchors && !HasAnchor(id, anchor))
+		{
+			m_Errors.push_back(m_CurrentPage + ": the link " + std::string(target) + " names no heading of its page");
+			href = std::string(id);
+		}
+		return base.empty() ? Href(href) : AbsoluteHref(href, base);
+	}
+
+	std::string Renderer::AbsoluteHref(std::string_view target, std::string_view base) const
+	{
+		const auto [id, anchor] = md::SplitAnchor(target);
+		const doc::PagePlace place = doc::PagePath(Target(id), m_Db);
+		std::string out(base);
+		for (size_t at = out.find("{project}"); at != std::string::npos; at = out.find("{project}", at + place.Folder.size()))
+			out.replace(at, 9, place.Folder);
+		return out + place.Path + (anchor.empty() ? std::string() : "#" + std::string(anchor));
+	}
+
+	namespace {
+
+		md::Inline TextInline(std::string text)
+		{
+			md::Inline out;
+			out.Text = std::move(text);
+			return out;
+		}
+
+	} // namespace
+
+	void Renderer::ResolveForGfm(std::vector<md::Inline>& inlines, std::string_view base)
+	{
+		std::vector<md::Inline> out;
+		out.reserve(inlines.size());
+		for (md::Inline& in : inlines)
+		{
+			using K = md::InlineKind;
+			ResolveForGfm(in.Children, base);
+			if (in.Kind == K::Link && !md::IsSafeUrl(in.Target))
+			{
+				m_Errors.push_back(m_CurrentPage + ": the link target " + in.Target + " is not a path or an http(s), mailto or ftp url");
+				for (md::Inline& child : in.Children)
+					out.push_back(std::move(child));
+				continue;
+			}
+			if (in.Kind == K::Image && !md::IsSafeUrl(in.Target))
+			{
+				m_Errors.push_back(m_CurrentPage + ": the image source " + in.Target + " is not a path or an http(s) url");
+				out.push_back(TextInline(in.Text));
+				continue;
+			}
+			if (in.Kind == K::Link)
+				in.Target = LinkHref(in.Target, base);
+			if (in.Kind != K::DocLink)
+			{
+				out.push_back(std::move(in));
+				continue;
+			}
+			const std::string label = in.Text.empty() ? LabelOf(in.Target) : in.Text;
+			const auto [id, anchor] = md::SplitAnchor(in.Target);
+			if (!Resolves(id))
+			{
+				m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no doc entry");
+				out.push_back(TextInline(label));
+				continue;
+			}
+			md::Inline link;
+			link.Kind = K::Link;
+			if (!anchor.empty() && m_Anchors && !HasAnchor(Target(id), anchor))
+			{
+				m_Errors.push_back(m_CurrentPage + ": the link [[" + in.Target + "]] names no heading of its page");
+				link.Target = AbsoluteHref(id, base);
+			}
+			else
+				link.Target = AbsoluteHref(in.Target, base);
+			link.Children.push_back(TextInline(label));
+			out.push_back(std::move(link));
+		}
+		inlines = std::move(out);
+	}
+
+	void Renderer::ResolveForGfm(std::vector<md::Block>& blocks, std::string_view base)
+	{
+		for (md::Block& b : blocks)
+		{
+			ResolveForGfm(b.Inlines, base);
+			for (auto& row : b.Rows)
+				for (auto& cell : row)
+					ResolveForGfm(cell, base);
+			ResolveForGfm(b.Children, base);
+		}
+	}
+
+	Renderer::GfmPage Renderer::Markdown(std::string_view markdown, std::string_view base)
+	{
+		md::Document doc = md::Parse(markdown);
+		for (const md::Diagnostic& d : doc.Diagnostics)
+			m_Errors.push_back(m_CurrentPage + ":" + std::to_string(d.Line) + ": " + d.Message);
+		GfmPage page;
+		page.Headings = md::Outline(doc);
+		ResolveForGfm(doc.Blocks, base);
+		page.Text = md::WriteGfm(doc);
+		// The anchors are the source's (a link's label is not its id), the
+		// text the page's as written.
+		const std::vector<md::Heading> written = md::Outline(md::Parse(page.Text));
+		if (written.size() == page.Headings.size())
+			for (size_t i = 0; i < written.size(); i++)
+				page.Headings[i].Text = written[i].Text;
+		return page;
 	}
 
 	void Renderer::SetAnchors(AnchorsOf anchors) { m_Anchors = std::move(anchors); }

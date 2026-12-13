@@ -68,11 +68,11 @@ jobs:
           tool=./.kiln/out/linux-release/bin/lantern
           $tool check --set lantern=$tool
           $tool build --out "dist/lantern-$TAG.docs.json" --set lantern=$tool
-          $tool render --out site --set lantern=$tool
+          $tool render --set lantern=$tool
 
       - uses: ./.github/actions/publish-site
         with:
-          site: site
+          site: _site
           version: ${{ env.TAG }}
 
       - name: Notes from the tag

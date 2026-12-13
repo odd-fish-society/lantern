@@ -1,7 +1,11 @@
 // Lantern's own documentation, built with Lantern:
 //
 //     lantern check                 the gate (CI runs it)
-//     lantern render --serve        the site, at http://127.0.0.1:8040/
+//     lantern render --serve        the site, into _site/, at http://127.0.0.1:8040/
+//
+// The site renders into _site/, not the default site/: site/ here holds the
+// site's own sources (style.css, site.js, search.js, template.html), which
+// the tool embeds.
 //
 // The manual is docs/manual/; the reference comes from the C++ headers
 // (core/, code/, cpp/, paradox/, image/), the tool's modules (std/) and `lantern help`.
@@ -10,6 +14,7 @@ const lantern = require("@lantern/project")
 
 const project = lantern.project("lantern", {
 	title = "Lantern",
+	site = "_site",
 	version = lantern.versionFrom("core/include/lantern/Version.h"),
 	intro = "Lantern reads the docs a project writes where it writes them - comment blocks above its declarations, Markdown pages beside its code - into one database, checks it, and renders it as a static site or in an application's own help panel.",
 })

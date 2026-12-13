@@ -71,4 +71,4 @@ jobs:
         run: |
           tool=.kiln/out/linux-${{ matrix.config }}/bin/lantern
           $tool check --set lantern=$tool
-          $tool render --out site --set lantern=$tool
+          $tool render --set lantern=$tool

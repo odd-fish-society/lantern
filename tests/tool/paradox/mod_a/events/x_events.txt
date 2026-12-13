@@ -1,0 +1,20 @@
+﻿namespace = x_shrine
+
+# Counts the prayers.
+x_shrine.0002 = {
+	hidden = yes
+}
+
+# The shrine answers.
+x_shrine.0001 = {
+	type = character_event
+	title = x_shrine.0001.t
+	desc = {
+		first_valid = {
+			triggered_desc = { trigger = { is_adult = yes } desc = x_shrine.0001.adult }
+			desc = x_shrine.0001.desc
+		}
+	}
+	option = { name = x_shrine.0001.a }
+	option = { name = x_shrine.0001.b }
+}

@@ -35,7 +35,7 @@ panel - is generated from it. `lantern vocabulary` prints a project's.
 
 A `select` is a list of `{ kind, flag, noFlag, documented, topLevel }`; an
 entry goes in the first table it fits. A column is `{ header, value }` with
-`value` one of `link`, `link-name`, `link-short`, `link-signature`, `name`,
+`value` one of `image` (the entry's picture, small), `link`, `link-name`, `link-short`, `link-signature`, `name`,
 `type`, `default`, `value`, `brief`, `first-flag`, `chord`.
 
 ## Index pages

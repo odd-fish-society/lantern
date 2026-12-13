@@ -1,0 +1,108 @@
+﻿# The header of the file, which documents nothing.
+
+# Blesses the character. AMOUNT: the piety given.
+x_bless_effect = {
+	add_piety = $AMOUNT$
+	add_character_modifier = x_blessed_modifier
+}
+
+# Script nests deeper than the stack the tool starts with: forty-eight blocks.
+x_deep_effect = {
+	if = {
+		if = {
+			if = {
+				if = {
+					if = {
+						if = {
+							if = {
+								if = {
+									if = {
+										if = {
+											if = {
+												if = {
+													if = {
+														if = {
+															if = {
+																if = {
+																	if = {
+																		if = {
+																			if = {
+																				if = {
+																					if = {
+																						if = {
+																							if = {
+																								if = {
+																									if = {
+																										if = {
+																											if = {
+																												if = {
+																													if = {
+																														if = {
+																															if = {
+																																if = {
+																																	if = {
+																																		if = {
+																																			if = {
+																																				if = {
+																																					if = {
+																																						if = {
+																																							if = {
+																																								if = {
+																																									if = {
+																																										if = {
+																																											if = {
+																																												if = {
+																																													if = {
+																																														if = {
+																																															if = {
+																																																if = {
+																																																	add_piety = 1
+																																																}
+																																															}
+																																														}
+																																													}
+																																												}
+																																											}
+																																										}
+																																									}
+																																								}
+																																							}
+																																						}
+																																					}
+																																				}
+																																			}
+																																		}
+																																	}
+																																}
+																															}
+																														}
+																													}
+																												}
+																											}
+																										}
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

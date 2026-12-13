@@ -1,0 +1,5 @@
+﻿x_blessed = {
+	category = fame
+	monthly_piety = 1
+	monthly_prestige_gain_mult = 0.1
+}

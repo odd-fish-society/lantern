@@ -4,7 +4,7 @@
 //     lantern render --serve        the site, at http://127.0.0.1:8040/
 //
 // The manual is docs/manual/; the reference comes from the C++ headers
-// (core/, code/, cpp/), the tool's modules (std/) and `lantern help`.
+// (core/, code/, cpp/, paradox/, image/), the tool's modules (std/) and `lantern help`.
 
 const lantern = require("@lantern/project")
 
@@ -20,7 +20,7 @@ project:sections({
 })
 project:pages("docs/manual/**/*.md")
 
-project:cpp({ headers = { "core/include/lantern/*.h", "code/include/lantern/*.h", "cpp/include/lantern/*.h" }, plain = true })
+project:cpp({ headers = { "core/include/lantern/*.h", "code/include/lantern/*.h", "cpp/include/lantern/*.h", "paradox/include/lantern/*.h", "image/include/lantern/*.h" }, plain = true })
 project:modules({
 	files = "std/*.cluau",
 	plain = true,

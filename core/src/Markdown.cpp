@@ -472,19 +472,34 @@ namespace lantern::md {
 						if (!inner.empty())
 						{
 							const std::string first = Trim(inner.front().Text);
-							if (first.size() > 3 && first.rfind("[!", 0) == 0 && first.back() == ']')
+							const size_t close = first.find(']');
+							// `[!KIND]`, then nothing, `-`, `+` or a space and a title.
+							const char after = close != std::string::npos && close + 1 < first.size() ? first[close + 1] : '\0';
+							if (first.rfind("[!", 0) == 0 && close != std::string::npos && close > 2
+								&& (after == '\0' || after == '-' || after == '+' || after == ' ' || after == '\t'))
 							{
 								std::string kind;
-								for (size_t c = 2; c + 1 < first.size(); c++)
+								for (size_t c = 2; c < close; c++)
 									kind += (char)std::tolower((unsigned char)first[c]);
+								// After the marker: `-` folded, `+` folding and open, then a title.
+								std::string rest = first.substr(close + 1);
+								int fold = 0;
+								if (!rest.empty() && (rest[0] == '-' || rest[0] == '+'))
+								{
+									fold = rest[0] == '-' ? 2 : 1;
+									rest = rest.substr(1);
+								}
+								rest = Trim(rest);
 								const auto kinds = CalloutKinds();
 								if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end())
 								{
 									quote.Info = kind;
+									quote.Text = rest;
+									quote.Level = fold;
 									inner.erase(inner.begin());
 								}
 								else
-									Note(inner.front().No, "an unknown callout kind " + first
+									Note(inner.front().No, "an unknown callout kind " + first.substr(0, close + 1)
 											+ " (NOTE, TIP, IMPORTANT, WARNING or CAUTION); it reads as a plain quote");
 							}
 						}
@@ -1711,7 +1726,9 @@ namespace lantern::md {
 						std::string kind = b.Info;
 						for (char& c : kind)
 							c = (char)std::toupper((unsigned char)c);
-						lines.push_back("[!" + kind + "]");
+						// A fold and a title as Obsidian writes them (GitHub shows such a callout as a quote).
+						lines.push_back("[!" + kind + "]" + (b.Level == 2 ? "-" : b.Level == 1 ? "+" : "")
+							+ (b.Text.empty() ? "" : " " + b.Text));
 					}
 					Blocks(b.Children, false, lines);
 					Prefixed(lines, "> ", "> ", true, out);

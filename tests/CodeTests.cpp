@@ -115,4 +115,36 @@ return { parse = parse, records = records, version = "1" }
 		CHECK(m[1].Brief == "Yes.");
 	}
 
+	TEST_CASE("code tokenizer: Paradox script's comments, strings, numbers, scopes, parameters and calls")
+	{
+		const auto pdx = TokenizerFor("pdx");
+		REQUIRE(pdx);
+		CHECK(TokenizerFor("paradox"));
+		std::vector<Token> tokens;
+		const std::string line = "if = { limit = { scope:x ?= yes } add_gold = -5.5 br_x_effect = { A = $A$ } } # done \"q\"";
+		CHECK(pdx->TokenizeLine(line, 0, tokens) == 0);
+		auto kindAt = [&](std::string_view needle) {
+			const int col = (int)line.find(needle);
+			for (const Token& t : tokens)
+				if (col >= t.Start && col < t.Start + t.Length)
+					return t.Kind;
+			return TokenKind::Plain;
+		};
+		CHECK(kindAt("if") == TokenKind::Keyword);
+		CHECK(kindAt("limit") == TokenKind::Keyword);
+		CHECK(kindAt("scope:x") == TokenKind::Global);
+		CHECK(kindAt("?=") == TokenKind::Operator);
+		CHECK(kindAt("yes") == TokenKind::Literal);
+		CHECK(kindAt("add_gold") == TokenKind::Plain);
+		CHECK(kindAt("-5.5") == TokenKind::Number);
+		CHECK(kindAt("br_x_effect") == TokenKind::Function);
+		CHECK(kindAt("$A$") == TokenKind::Function);
+		CHECK(kindAt("# done") == TokenKind::Comment);
+		tokens.clear();
+		pdx->TokenizeLine("name = \"A # not a comment\" k_2 = 3", 0, tokens);
+		REQUIRE(tokens.size() == 4);
+		CHECK(tokens[1].Kind == TokenKind::String);
+		CHECK(tokens[3].Kind == TokenKind::Number);
+	}
+
 } // namespace lantern_code_tests

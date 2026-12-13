@@ -2,8 +2,10 @@
 
 #include "lantern/DocModel.h"
 #include "lantern/Html.h"
+#include "lantern/Image.h"
 #include "lantern/Markdown.h"
 #include "lantern/Cpp.h"
+#include "lantern/Paradox.h"
 #include "lantern/Scripts.h"
 #include "lantern/Version.h"
 
@@ -12,9 +14,14 @@
 #include "lualib.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lantern::tool {
@@ -116,6 +123,7 @@ namespace lantern::tool {
 			lua_setfield(L, -2, "seeAlso");
 			opt("deprecated", e.Deprecated);
 			opt("source", e.Source);
+			opt("image", e.Image);
 			opt("plugin", e.Plugin);
 			opt("section", e.Section);
 			if (e.Order != 0)
@@ -143,6 +151,7 @@ namespace lantern::tool {
 			e.SeeAlso = FieldStrings(L, index, "seeAlso");
 			e.Deprecated = FieldString(L, index, "deprecated");
 			e.Source = FieldString(L, index, "source");
+			e.Image = FieldString(L, index, "image");
 			e.Plugin = FieldString(L, index, "plugin");
 			e.Section = FieldString(L, index, "section");
 			lua_getfield(L, index, "order");
@@ -192,10 +201,12 @@ namespace lantern::tool {
 			lua_createtable(L, (int)sections.size(), 0);
 			for (size_t i = 0; i < sections.size(); i++)
 			{
-				lua_createtable(L, 0, 3);
+				lua_createtable(L, 0, 4);
 				SetString(L, "id", sections[i].Id);
 				SetString(L, "title", sections[i].Title);
 				SetInt(L, "order", sections[i].Order);
+				if (!sections[i].Description.empty())
+					SetString(L, "description", sections[i].Description);
 				lua_rawseti(L, -2, (int)i + 1);
 			}
 		}
@@ -213,6 +224,7 @@ namespace lantern::tool {
 				doc::Section s;
 				s.Id = FieldString(L, t, "id");
 				s.Title = FieldString(L, t, "title");
+				s.Description = FieldString(L, t, "description");
 				lua_getfield(L, t, "order");
 				s.Order = lua_isnumber(L, -1) ? (int)lua_tointeger(L, -1) : (int)out.size();
 				lua_pop(L, 2);
@@ -459,6 +471,179 @@ namespace lantern::tool {
 			const bool v = lua_toboolean(L, -1);
 			lua_pop(L, 1);
 			return v;
+		}
+
+		// ---- the Paradox producer's readers (lantern/Paradox.h) ----
+
+		void PushWarnings(lua_State* L, const std::vector<paradox::Warning>& warnings)
+		{
+			lua_createtable(L, (int)warnings.size(), 0);
+			for (size_t i = 0; i < warnings.size(); i++)
+			{
+				lua_createtable(L, 0, 2);
+				SetInt(L, "line", warnings[i].Line);
+				SetString(L, "message", warnings[i].Message);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+		}
+
+		void PushNode(lua_State* L, const paradox::Node& n)
+		{
+			// A node's table and its children's stay on the stack while its
+			// block is pushed: script nests deeper than a C function's 20 slots.
+			luaL_checkstack(L, 4, "a script nested too deep");
+			lua_createtable(L, 0, 9);
+			if (!n.Key.empty())
+				SetString(L, "key", n.Key);
+			if (!n.Op.empty())
+				SetString(L, "op", n.Op);
+			if (!n.Value.empty() || n.Quoted)
+				SetString(L, "value", n.Value);
+			if (n.Quoted)
+			{
+				lua_pushboolean(L, 1);
+				lua_setfield(L, -2, "quoted");
+			}
+			SetInt(L, "line", n.Line);
+			SetInt(L, "endLine", n.EndLine);
+			if (!n.Comment.empty())
+				SetString(L, "comment", n.Comment);
+			if (n.Block)
+			{
+				lua_createtable(L, (int)n.Children.size(), 0);
+				for (size_t i = 0; i < n.Children.size(); i++)
+				{
+					PushNode(L, n.Children[i]);
+					lua_rawseti(L, -2, (int)i + 1);
+				}
+				lua_setfield(L, -2, "children");
+			}
+		}
+
+		// parseParadox(text) -> nodes, warnings
+		int ParseParadoxFn(lua_State* L)
+		{
+			const paradox::Script s = paradox::ParseScript(CheckString(L, 1));
+			lua_createtable(L, (int)s.Nodes.size(), 0);
+			for (size_t i = 0; i < s.Nodes.size(); i++)
+			{
+				PushNode(L, s.Nodes[i]);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			PushWarnings(L, s.Warnings);
+			return 2;
+		}
+
+		// parseLocalisation(text) -> { language, entries = { { key, text, line } } }, warnings
+		int ParseLocalisationFn(lua_State* L)
+		{
+			const paradox::Localisation l = paradox::ParseLocalisation(CheckString(L, 1));
+			lua_createtable(L, 0, 2);
+			SetString(L, "language", l.Language);
+			lua_createtable(L, (int)l.Entries.size(), 0);
+			for (size_t i = 0; i < l.Entries.size(); i++)
+			{
+				lua_createtable(L, 0, 3);
+				SetString(L, "key", l.Entries[i].Key);
+				SetString(L, "text", l.Entries[i].Text);
+				SetInt(L, "line", l.Entries[i].Line);
+				lua_rawseti(L, -2, (int)i + 1);
+			}
+			lua_setfield(L, -2, "entries");
+			PushWarnings(L, l.Warnings);
+			return 2;
+		}
+
+		// gameText(text, texts) -> Markdown, `texts` a table of key -> text for `$KEY$`, game concepts
+		// (`game_concept_<term>`), things named by their key and script values (`script_value:<key>`)
+		int GameTextFn(lua_State* L)
+		{
+			const std::string text = CheckString(L, 1);
+			const bool haveTable = lua_istable(L, 2);
+			const paradox::Lookup look = [L, haveTable](std::string_view key) -> std::optional<std::string> {
+				if (!haveTable)
+					return std::nullopt;
+				const std::string k(key);
+				lua_getfield(L, 2, k.c_str());
+				std::optional<std::string> out;
+				if (lua_isstring(L, -1))
+				{
+					size_t size = 0;
+					const char* t = lua_tolstring(L, -1, &size);
+					out = std::string(t, size);
+				}
+				lua_pop(L, 1);
+				return out;
+			};
+			const std::string md = paradox::GameText(text, look);
+			lua_pushlstring(L, md.data(), md.size());
+			return 1;
+		}
+
+		// ---- pictures (lantern/Image.h) ----
+
+		// convertImage(source, destination, { maxSide, frames, frame }?) ->
+		// "converted" | "cached" | nil, error: a picture as a PNG at `destination`
+		// (its folders made): a `.dds` decoded, one frame of a strip of `frames`
+		// taken (`frame` from 1), scaled to fit `maxSide`. "cached" when the
+		// destination is newer than the source (nothing written).
+		int ConvertImageFn(lua_State* L)
+		{
+			namespace fs = std::filesystem;
+			const fs::path from = CheckString(L, 1), to = CheckString(L, 2);
+			int maxSide = 0, frames = 1, frame = 1;
+			if (lua_istable(L, 3))
+			{
+				lua_getfield(L, 3, "maxSide");
+				maxSide = (int)luaL_optinteger(L, -1, 0);
+				lua_getfield(L, 3, "frames");
+				frames = (int)luaL_optinteger(L, -1, 1);
+				lua_getfield(L, 3, "frame");
+				frame = (int)luaL_optinteger(L, -1, 1);
+				lua_pop(L, 3);
+			}
+			std::error_code ec;
+			if (fs::exists(to, ec) && fs::last_write_time(to, ec) >= fs::last_write_time(from, ec) && !ec)
+			{
+				lua_pushstring(L, "cached");
+				return 1;
+			}
+			std::ifstream in(from, std::ios::binary);
+			if (!in)
+			{
+				lua_pushnil(L);
+				lua_pushstring(L, ("cannot read " + from.string()).c_str());
+				return 2;
+			}
+			std::ostringstream bytes;
+			bytes << in.rdbuf();
+			image::Pixels px;
+			std::string error;
+			if (!image::ReadDds(bytes.str(), px, error))
+			{
+				lua_pushnil(L);
+				lua_pushstring(L, (from.string() + ": " + error).c_str());
+				return 2;
+			}
+			if (frames < 1 || frame < 1 || frame > frames)
+			{
+				lua_pushnil(L);
+				lua_pushstring(L, (from.string() + ": frame " + std::to_string(frame) + " of " + std::to_string(frames) + " is no frame").c_str());
+				return 2;
+			}
+			const std::string png = image::WritePng(image::FitWithin(image::Frame(px, frames, frame - 1), maxSide));
+			if (to.has_parent_path())
+				fs::create_directories(to.parent_path(), ec);
+			std::ofstream out(to, std::ios::binary | std::ios::trunc);
+			out.write(png.data(), (std::streamsize)png.size());
+			if (!out)
+			{
+				lua_pushnil(L);
+				lua_pushstring(L, ("cannot write " + to.string()).c_str());
+				return 2;
+			}
+			lua_pushstring(L, "converted");
+			return 1;
 		}
 
 		// scanCpp(text, { source, plugin, plain, skip, documentedOnly }):
@@ -995,6 +1180,14 @@ namespace lantern::tool {
 			return 1;
 		}
 
+		// files(): the files at the site's root the current page shows or
+		// links, as paths in the project (Renderer::Files).
+		int RFiles(lua_State* L)
+		{
+			PushStrings(L, CheckRenderer(L, 1).R->Files());
+			return 1;
+		}
+
 		int RHref(lua_State* L)
 		{
 			const std::string out = CheckRenderer(L, 1).R->Href(CheckString(L, 2));
@@ -1072,7 +1265,7 @@ namespace lantern::tool {
 				{ "isIndex", DbIsIndex }, { "searchBoosts", DbSearchBoosts }, { "needsBrief", DbNeedsBrief }, { "projects", DbProjects },
 				{ "hasProject", DbHasProject }, { "projectHome", DbProjectHome }, { "links", DbLinks } });
 		Methods(L, kRenderer,
-			{ { "begin", RBegin }, { "page", RPage }, { "sidebar", RSidebar }, { "errors", RErrors }, { "href", RHref }, { "label", RLabel },
+			{ { "begin", RBegin }, { "page", RPage }, { "sidebar", RSidebar }, { "errors", RErrors }, { "files", RFiles }, { "href", RHref }, { "label", RLabel },
 				{ "resolves", RResolves }, { "setAnchors", RSetAnchors }, { "markdown", RMarkdown }, { "absoluteHref", RAbsoluteHref } });
 
 		static constexpr std::pair<const char*, lua_CFunction> kFunctions[] = {
@@ -1081,6 +1274,7 @@ namespace lantern::tool {
 			{ "parseComment", ParseComment }, { "userDocLines", UserDocLines }, { "linkIds", LinkIds }, { "analyze", Analyze },
 			{ "sitePath", SitePath }, { "rootFor", RootFor }, { "escapeHtml", EscapeHtml }, { "jsonString", JsonString },
 			{ "siteFile", SiteFileFn }, { "generalVocabulary", GeneralVocabulary }, { "scanCpp", ScanCpp },
+			{ "parseParadox", ParseParadoxFn }, { "parseLocalisation", ParseLocalisationFn }, { "gameText", GameTextFn }, { "convertImage", ConvertImageFn },
 			{ "classEntries", ClassEntriesFn }, { "moduleEntries", ModuleEntriesFn }, { "declarationEntries", DeclarationEntriesFn }, { "serve", ServeFn }, { "database", NewDatabase },
 			{ "renderer", NewRenderer }, { "runFile", RunFile },
 		};

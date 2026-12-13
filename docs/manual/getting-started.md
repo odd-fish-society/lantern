@@ -63,6 +63,7 @@ project:coverage({ baseline = "docs/coverage.baseline.txt" })
 | `lantern combine` | checks several projects' databases as one |
 | `lantern init` | starts a project |
 | `lantern vocabulary` | prints the project's kinds and index pages as JSON |
+| `lantern sources` | fetches the repositories the project reads (`lantern.source`) and prints each one's folder and commit |
 
 `lantern <command> --help` lists a command's options. Every command runs the
 project file from its own directory: paths in it are relative to it.

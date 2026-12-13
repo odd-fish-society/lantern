@@ -1,0 +1,8 @@
+﻿x_pray_cost = 50
+# What is left at the stones: more from the rich.
+x_offering = { value = 20 multiply = x_wealth_factor ceiling = yes }
+# A blessing's worth: more for the pious.
+x_blessing_value = {
+	value = 10
+	add = piety_level
+}

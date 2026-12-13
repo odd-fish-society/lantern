@@ -1,0 +1,30 @@
+// The Paradox producer on two small mods: mod_b loads after mod_a, so its
+// file at the same path replaces mod_a's and its replace/ localisation wins.
+// `--set game=<folder>` names the game's own folder (none in this fixture).
+const lantern = require("@lantern/project")
+
+const project = lantern.project("paradox", { title = "Shrine", theme = "prose", stylesheet = "shrine.css",
+	home = {
+		start = { { title = "Begin", text = "The shrine, in a page.", link = "page:intro" } },
+		reference = { { title = "In the mods", links = { "index:game", "index:script" } } },
+	},
+})
+project:sections({ { id = "guide", title = "Guide", description = "How the shrine works." } })
+project:pages("docs/manual/**/*.md")
+const game = lantern.var("game", "")
+const mods = project:paradox({ roots = { "mod_a", "mod_b" }, keys = "^x_", base = game != "" && game || nil })
+
+// A producer of the project's own asks the mods as the Paradox producer read
+// them: what they define, their names, texts, pictures and files.
+project:kind("note", { id = "note", label = "Note", folder = "notes", search = 100, brief = "always" })
+project:producer("notes", function(): any { // allow-any: the entries
+	const read = mods()
+	const body = table.concat({
+		`defined: {read:has("trait", "x_blessed")}, {read:has("trait", "x_missing")}, {read:has("modifier", "x_hidden_modifier")}`,
+		`name: {read:name("decision", "x_pray_decision")}`,
+		`text: {read:text("x_shrine.0001.desc")}`,
+		`file: {read:file("gfx/interface/icons/traits/x_blessed.dds", "size=32")}`,
+	}, "\n\n")
+	return { { id = "note:shrine", kind = "note", name = "The shrine", brief = "What the mods define.", body = body .. "\n",
+		image = read:picture("trait", "x_blessed") } }
+})

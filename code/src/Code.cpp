@@ -8,6 +8,8 @@ namespace lantern::code {
 			return std::make_shared<LuauTokenizer>(std::unordered_set<std::string>{}, LuauSyntax::Cluau);
 		if (language == "luau" || language == "lua")
 			return std::make_shared<LuauTokenizer>();
+		if (language == "pdx" || language == "paradox" || language == "jomini")
+			return std::make_shared<ParadoxTokenizer>();
 		return nullptr;
 	}
 

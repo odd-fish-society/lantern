@@ -114,6 +114,12 @@ namespace lantern::html {
 		// the order found (repeats included).
 		const std::vector<std::string>& Errors() const { return m_Errors; }
 
+		// The files at the site's root the current page shows or links
+		// (`![a](/x.png)` and `[a](/x.png)` are "x.png"), in the order rendered
+		// (Page or Markdown; BeginPage clears them; repeats included): the
+		// project's files the site carries with the page.
+		const std::vector<std::string>& Files() const { return m_Files; }
+
 	private:
 		bool HasAnchor(std::string_view id, std::string_view anchor) const;
 		// A Markdown link's target as written on the current page: an
@@ -131,6 +137,7 @@ namespace lantern::html {
 		HighlighterFor m_Highlight;
 		AnchorsOf m_Anchors;
 		std::vector<std::string> m_Errors;
+		std::vector<std::string> m_Files;
 		std::string m_CurrentPage;
 		std::string m_Project;
 		std::string m_Root;

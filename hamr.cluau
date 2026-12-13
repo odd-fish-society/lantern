@@ -23,7 +23,7 @@ suite:step("build", {
 	resources = { exclusive = true },
 	timeout = 900,
 	budget = 30,
-	paths = { "core/**", "code/**", "tool/**", "std/**", "site/**", "tests/**", "kiln.workspace.cluau", "build/**", "plugins/**" },
+	paths = { "core/**", "code/**", "cpp/**", "paradox/**", "image/**", "tool/**", "std/**", "site/**", "tests/**", "kiln.workspace.cluau", "build/**", "plugins/**" },
 	run = function(ctx: Context) {
 		const argv = { kiln, "build", "lantern_tests", "lantern", "--config", kilnConfig, "--feature", "werror=1", "-j", tostring(host.cores()), "--progress", "plain" }
 		for (word in string.gmatch(kilnArgs, "%S+")) {
@@ -48,7 +48,7 @@ hamr.tests(suite, "tests", {
 	env = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1" },
 	stepTimeout = 300,
 	budget = 20,
-	paths = { "core/**", "code/**", "tests/**" },
+	paths = { "core/**", "code/**", "cpp/**", "paradox/**", "image/**", "tests/**" },
 })
 
 suite:step("tool", {
@@ -56,6 +56,6 @@ suite:step("tool", {
 	needs = { "build" },
 	timeout = 120,
 	budget = 5,
-	paths = { "core/**", "tool/**", "std/**", "site/**", "tests/tool/**" },
+	paths = { "core/**", "code/**", "cpp/**", "paradox/**", "image/**", "tool/**", "std/**", "site/**", "tests/tool/**" },
 	run = { "sh", "tests/tool/run.sh", binDir .. "/lantern" },
 })

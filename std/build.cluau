@@ -27,6 +27,11 @@ export type Inputs = {
 	deps: { string },
 	pages: { { file: string, plugin: string } },
 	extra: { Entry },
+	// The entries' pictures (std/images.cluau); none when nil.
+	images: types.ImageOptions?,
+	// Where what could not be found (a picture) is added, for the caller to
+	// print as warnings; printed here when nil.
+	notes: { string }?,
 }
 
 const M = {}
@@ -108,6 +113,15 @@ function M.run(inputs: Inputs): { string } {
 	}
 	for (_, e in ipairs(inputs.extra)) {
 		table.insert(db.entries, e)
+	}
+	if (inputs.images != nil) {
+		for (_, note in ipairs(require("@lantern/images").prepare(db.entries, inputs.images))) {
+			if (inputs.notes != nil) {
+				table.insert(inputs.notes :: { string }, note)
+			} else {
+				io.writeError(`warning: {note}\n`)
+			}
+		}
 	}
 	const own = native.database()
 	own:addFile(native.writeDatabase(db))

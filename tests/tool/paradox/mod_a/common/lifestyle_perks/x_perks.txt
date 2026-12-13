@@ -1,0 +1,5 @@
+﻿x_devotion_perk = {
+	lifestyle = learning_lifestyle
+	tree = x_stone
+	monthly_piety = 1
+}

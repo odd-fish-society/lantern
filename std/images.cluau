@@ -1,0 +1,138 @@
+// Entries' pictures: an entry's `image` names a picture (a path from the
+// project's folder), and the build puts every picture in the project's
+// image cache as a file the site can show: a `.dds` texture is decoded to a
+// PNG, a picture a browser shows already (PNG, JPEG, GIF, SVG, WebP) is
+// copied. A query after a `.dds`'s path picks part of it or scales it:
+// `icons/x.dds?frames=4&frame=4&size=120` is the fourth of four frames side
+// by side, fitted within 120 px. The entry then names the cached file
+// (`images/icons/x.png`), so a database renders anywhere its cache is.
+//
+// The cache is meant to be kept with the docs (committed): when a picture's
+// source is not there - a build in CI without the game's files - the cached
+// file from an earlier build stands in, and only a picture with neither is
+// reported.
+
+const fs = require("@std/fs")
+const path = require("@std/path")
+const native = require("@lantern/native")
+const util = require("@lantern/util")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+
+// Where the cache is, and the size converted pictures are fitted within.
+export type Options = types.ImageOptions
+
+const M = {}
+
+const web: { [string]: boolean } = { png = true, jpg = true, jpeg = true, gif = true, svg = true, webp = true }
+
+// A picture's source path and its query's numbers.
+local function parse(spec: string): (string, { [string]: number }) {
+	const q = string.find(spec, "?", 1, true)
+	const args: { [string]: number } = {}
+	if (q == nil) {
+		return spec, args
+	}
+	for (key, value in string.gmatch(string.sub(spec, q + 1), "([%w_]+)=(%d+)")) {
+		args[key] = tonumber(value) :: number
+	}
+	return string.sub(spec, 1, q - 1), args
+}
+
+// Where a source's picture is cached: `<cache>/<its folder's name>/<its
+// stem>[-<frame>of<frames>][-<size>].<ext>`.
+local function cached(cache: string, source: string, args: { [string]: number }, ext: string): string {
+	const folder = path.basename(path.dirname(source))
+	let stem = path.basename(source)
+	stem = string.match(stem, "^(.*)%.[^%.]*$") || stem
+	if (args.frames != nil) {
+		stem = `{stem}-{args.frame || 1}of{args.frames}`
+	}
+	if (args.size != nil) {
+		stem = `{stem}-{args.size}`
+	}
+	const name = (string.gsub(`{folder}/{stem}.{ext}`, "[^%w%._/%-]", "_"))
+	return `{cache}/{name}`
+}
+
+// A picture's plan: its source file, where the cache keeps it, and whether
+// it is converted (a `.dds`) or copied; `refused` says why it is neither.
+type Plan = { source: string, target: string, convert: boolean, args: { [string]: number }, refused: string? }
+
+// What a picture (`path?query`) becomes under the options. The one place a
+// cached file's name is worked out.
+local function plan(spec: string, options: Options?): Plan {
+	const source, args = parse(spec)
+	const ext = string.lower(string.match(source, "%.([%w]+)$") || "")
+	const convert = ext == "dds"
+	const size = (options || {}).size
+	if (convert && args.size == nil && size != nil) {
+		args.size = size
+	}
+	let refused: string? = nil
+	if (!convert && !web[ext]) {
+		refused = `the picture {source} is neither a .dds nor one a browser shows (png, jpg, gif, svg, webp)`
+	} else if (!convert && next(args) != nil) {
+		refused = `the picture {source} is copied as it is: only a .dds can be cut into frames or scaled`
+	}
+	return { source = source, args = args, convert = convert, refused = refused,
+		target = cached((options || {}).cache || "images", source, args, convert && "png" || ext) }
+}
+
+// Where a picture (`path?query`) is cached under the options (the project's
+// `images`): what `prepare` names the entry's picture.
+function M.target(spec: string, options: Options?): string {
+	return plan(spec, options).target
+}
+
+// Every entry's picture put in the cache and the entry pointed at it; the
+// pictures found nowhere, one message each (their entries keep no picture).
+// With `write` false nothing is written: the entries are pointed at the
+// cache, and what a build would miss is reported (`lantern check`).
+function M.prepare(entries: { Entry }, options: Options?, write: boolean?): { string } {
+	const cache = (options || {}).cache || "images"
+	const notes: { string } = {}
+	const done: { [string]: string } = {}  // a picture's spec -> its cached file ("" when missing)
+	const sourceOf: { [string]: string } = {} // a cached file -> the source that made it
+	for (_, e in ipairs(entries)) {
+		const spec = e.image || ""
+		if (spec == "" || util.startsWith(spec, cache .. "/")) {
+			continue
+		}
+		if (done[spec] == nil) {
+			const p = plan(spec, options)
+			const other = sourceOf[p.target]
+			if (p.refused != nil) {
+				table.insert(notes, `{e.id}: {p.refused}`)
+				done[spec] = ""
+			} else if (other != nil && other != p.source) {
+				// Two files with one folder name and one stem would share a picture.
+				table.insert(notes, `{e.id}: the picture {p.source} would be cached as {p.target}, which is {other}'s`)
+				done[spec] = ""
+			} else if (fs.isFile(p.source)) {
+				sourceOf[p.target] = p.source
+				done[spec] = p.target
+				if (write != false && p.convert) {
+					const status, err = native.convertImage(p.source, p.target, { maxSide = p.args.size, frames = p.args.frames, frame = p.args.frame })
+					if (status == nil) {
+						table.insert(notes, `{e.id}: {err}`)
+						done[spec] = ""
+					}
+				} else if (write != false) {
+					util.writeFile(p.target, fs.read(p.source))
+				}
+			} else if (fs.isFile(p.target)) {
+				sourceOf[p.target] = p.source
+				done[spec] = p.target // the cache from an earlier build
+			} else {
+				table.insert(notes, `{e.id}: the picture {p.source} is not there, and not in {cache}/`)
+				done[spec] = ""
+			}
+		}
+		e.image = done[spec] != "" && done[spec] || nil
+	}
+	return notes
+}
+
+return M

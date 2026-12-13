@@ -5,7 +5,8 @@
 // a time and carries a 32-bit state across lines (an open long string or
 // block comment), so an editor re-tokenizes from the first changed line
 // only. LuauTokenizer reads Luau and cluau, with a caller-supplied set of
-// names to show as globals (an editor passes its script API).
+// names to show as globals (an editor passes its script API);
+// ParadoxTokenizer reads the script of Paradox's games.
 
 #include <cstdint>
 #include <memory>
@@ -60,8 +61,22 @@ namespace lantern::code {
 		LuauSyntax m_Syntax = LuauSyntax::Luau;
 	};
 
+	// The script of Paradox's Jomini games (Crusader Kings III and the rest):
+	// `#` comments, strings, numbers, operators and braces, `yes` / `no` and
+	// the scope words, the block-steering keys (`if`, `limit`, `AND`...), a
+	// scope link (`scope:x`, `title:k_x`) as a global, a `$PARAMETER$` and a
+	// scripted effect or trigger called (`..._effect`, `..._trigger`) as a
+	// function. Nothing spans lines.
+	class ParadoxTokenizer final : public ITokenizer
+	{
+	public:
+		// A line's tokens; the state is always 0 (nothing carries over).
+		uint32_t TokenizeLine(std::string_view line, uint32_t state, std::vector<Token>& out) const override;
+	};
+
 	// The tokenizer for a code block's language (a fence's info string):
-	// "luau" and "lua" read as Luau, "cluau" as cluau; nullptr for any other.
+	// "luau" and "lua" read as Luau, "cluau" as cluau, "pdx", "paradox" and
+	// "jomini" as Paradox script; nullptr for any other.
 	std::shared_ptr<const ITokenizer> TokenizerFor(std::string_view language);
 
 	// A token kind's CSS class in Lantern's site ("tk-keyword"); nullptr

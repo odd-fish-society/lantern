@@ -39,6 +39,7 @@ const kUsage = [[usage: lantern <command> [arguments]
   serve    serve a rendered site on 127.0.0.1
   init     start a project: a docs.cluau and a first page
   vocabulary  print the project's vocabulary (its kinds, index pages, names) as JSON
+  sources  fetch the repositories the project reads (lantern.source) and print each one's folder and commit
   version  print Lantern's version
 
 Each takes --project <docs.cluau> (default ./docs.cluau) and --set name=value.
@@ -47,6 +48,9 @@ Each takes --project <docs.cluau> (default ./docs.cluau) and --set name=value.
 // Each command's own help (`lantern <command> --help`): its usage, then its
 // options, one per line.
 const kCommandHelp: { [string]: string } = {
+	sources = [[usage: lantern sources [--project <docs.cluau>] [--set name=value]
+Fetches every repository the project reads with lantern.source (clones it, or brings
+it up to its ref), then prints each one's name, folder and commit.]],
 	build = [[usage: lantern build [options] [<page.md>...]
 
   --project <file>      the project's docs.cluau (default ./docs.cluau)
@@ -190,6 +194,8 @@ const buildProject = function(project: Project, out: string, deps: { string }): 
 		deps = deps,
 		pages = projectPages(project),
 		extra = produced(project),
+		images = project.options.images || {},
+		notes = project.warnings,
 	})
 }
 
@@ -326,6 +332,9 @@ const cmdRender = function(list: { string }): number {
 		intro = options.intro || "",
 		footer = footerOf(project),
 		files = project != nil && (project :: Project).files || {},
+		theme = options.theme,
+		stylesheet = options.stylesheet,
+		home = options.home,
 	})
 	for (_, e in ipairs(errors)) {
 		util.err(e)
@@ -361,6 +370,18 @@ const cmdVocabulary = function(list: { string }): number {
 		print(native.generalVocabulary())
 	} else {
 		print(projectLib.vocabularyJson(project :: Project))
+	}
+	return 0
+}
+
+// Every source fetched now (a clone made, or brought up to its ref), then
+// listed: name, folder, commit.
+const cmdSources = function(list: { string }): number {
+	const args = util.parseArgs(list, {})
+	projectLib._setVar("pull", "always") // a --set pull=... of the command line still wins
+	loadProject(args, true)
+	for (_, s in ipairs(projectLib.sources())) {
+		print(`{s.name}  {s.path}  {s.commit || "(not a git checkout)"}`)
 	}
 	return 0
 }
@@ -420,6 +441,8 @@ function M.main() {
 		code = cmdCombine(rest)
 	} else if (command == "vocabulary") {
 		code = cmdVocabulary(rest)
+	} else if (command == "sources") {
+		code = cmdSources(rest)
 	} else if (command == "init") {
 		code = cmdInit(rest)
 	} else if (command == "version" || command == "--version") {

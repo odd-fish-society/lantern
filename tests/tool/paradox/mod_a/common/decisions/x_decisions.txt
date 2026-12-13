@@ -1,0 +1,4 @@
+﻿# Pray at the shrine: the old decision, replaced by mod_b's file of the same path.
+x_old_decision = {
+	cost = { gold = 5 }
+}

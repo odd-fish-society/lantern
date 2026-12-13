@@ -1,0 +1,9 @@
+﻿# The calm a pilgrim brings home.
+x_calm_modifier = {
+	stress_loss_mult = 0.1
+}
+
+# No text names it: the player never sees it, and it has no entry.
+x_hidden_modifier = {
+	stress_gain_mult = 0.1
+}

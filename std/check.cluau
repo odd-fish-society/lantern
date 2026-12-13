@@ -100,6 +100,12 @@ function M.run(project: Project, options: CheckOptions): ({ string }, string, nu
 	const findings: { string } = {}
 	const others: { string } = {}
 	const entries = M.gather(project, findings, others)
+	// The pictures, as a build would find them (nothing is written): one
+	// found nowhere is a note, not a finding (a build in CI may lack a game's
+	// files).
+	for (_, note in ipairs(require("@lantern/images").prepare(entries, project.options.images || {}, false))) {
+		io.writeError(`note: {note}\n`)
+	}
 	// What a producer could not read is a finding.
 	for (_, w in ipairs(project.warnings)) {
 		table.insert(findings, w)

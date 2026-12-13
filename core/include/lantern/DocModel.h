@@ -40,6 +40,10 @@ namespace lantern::doc {
 		std::vector<std::string> SeeAlso;
 		std::string Deprecated;
 		std::string Source;      // path:line
+		// A picture of it (an icon, an illustration): a path relative to the
+		// project's folder; the site copies it and shows it on the entry's
+		// page and in an index's `image` column.
+		std::string Image;
 		std::string Plugin;
 		std::string Section;     // a manual page's section id
 		int Order = 0;           // a manual page's place in its section
@@ -52,6 +56,8 @@ namespace lantern::doc {
 		std::string Id;
 		std::string Title;
 		int Order = 0;
+		// What the section covers, in a line (a home page's card shows it).
+		std::string Description;
 	};
 
 	// ---- the vocabulary -------------------------------------------------------

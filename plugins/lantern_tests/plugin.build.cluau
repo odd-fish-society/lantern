@@ -12,7 +12,7 @@ plugin "lantern_tests" {
 module "tests" {
     sources = glob("../../tests/*.cpp"),
     private_includes = { "../../tests" },
-    deps = { private = { "lantern/core", "lantern/code", "lantern/cpp", "hamr/test" } },
+    deps = { private = { "lantern/core", "lantern/code", "lantern/cpp", "lantern/paradox", "lantern/image", "hamr/test" } },
     // A project's vocabulary (TinyEngine's, the richest), for the page cases.
     embed = {
         { name = "lantern_fixtures", files = glob("../../tests/fixtures/*") },

@@ -46,13 +46,27 @@ namespace lantern_html_tests {
 		r.BeginPage("home");
 		CHECK(r.Page("# Hello *there*\n\nA **b** `c<d>` [x](http://e?a&b) ![alt](i.png)\n")
 			== "<h1 id=\"hello-there\">Hello <em>there</em></h1>\n"
-			   "<p>A <strong>b</strong> <code>c&lt;d&gt;</code> <a href=\"http://e?a&amp;b\">x</a> <img src=\"i.png\" alt=\"alt\"></p>\n");
+			   "<p>A <strong>b</strong> <code>c&lt;d&gt;</code> <a href=\"http://e?a&amp;b\">x</a> <img src=\"i.png\" alt=\"alt\" loading=\"lazy\"></p>\n");
+		// `/path`: the site's root, from the page's folder (home is at the root).
+		CHECK(r.Page("![x](/images/a.png)\n") == "<p><img src=\"images/a.png\" alt=\"x\" loading=\"lazy\"></p>\n");
+		// The page's pictures at the site's root: not one written as code.
+		r.BeginPage("home");
+		r.Page("![x](/images/a.png) `![y](/images/b.png)` ![z](https://x/c.png)\n\n```\n![w](/images/d.png)\n```\n");
+		REQUIRE(r.Files().size() == 1);
+		CHECK(r.Files()[0] == "images/a.png");
+		// A link to a file at the site's root: from the page's folder, and carried.
+		r.BeginPage("home");
+		CHECK(r.Page("[![x](/images/a.svg)](/images/a.svg)\n") == "<p><a href=\"images/a.svg\"><img src=\"images/a.svg\" alt=\"x\" loading=\"lazy\"></a></p>\n");
+		CHECK(r.Files() == std::vector<std::string>{ "images/a.svg", "images/a.svg" });
 		CHECK(r.Page("- one\n- two\n\n3. three\n") == "<ul>\n<li>one\n</li>\n<li>two\n</li>\n</ul>\n<ol start=\"3\">\n<li>three\n</li>\n</ol>\n");
 		CHECK(r.Page("> quoted\n\n---\n") == "<blockquote>\n<p>quoted</p>\n</blockquote>\n<hr>\n");
 		CHECK(r.Page("> [!TIP]\n> Try it.\n") == "<div class=\"callout tip\"><div class=\"title\">Tip</div>\n<p>Try it.</p>\n</div>\n");
 		CHECK(r.Page("| A | B |\n|---|--:|\n| 1 | 2 |\n")
-			== "<div class=\"table-wrap\"><table>\n<tr><th>A</th><th style=\"text-align:right\">B</th></tr>\n"
-			   "<tr><td>1</td><td style=\"text-align:right\">2</td></tr>\n</table></div>\n");
+			== "<div class=\"table-wrap\"><table>\n<thead><tr><th>A</th><th style=\"text-align:right\">B</th></tr></thead>\n"
+			   "<tbody>\n<tr><td>1</td><td style=\"text-align:right\">2</td></tr>\n</tbody></table></div>\n");
+		// A header of empty cells is left out.
+		CHECK(r.Page("| | |\n|---|---|\n| **a** | 1 |\n")
+			== "<div class=\"table-wrap\"><table>\n<tbody>\n<tr><td><strong>a</strong></td><td>1</td></tr>\n</tbody></table></div>\n");
 		CHECK(r.Errors().empty());
 	}
 
@@ -114,7 +128,7 @@ namespace lantern_html_tests {
 		const doc::Database db = Sample();
 		html::Renderer r(db);
 		r.BeginPage("page:start/intro");
-		const std::string sidebar = r.Sidebar({ { "start", "Getting started", 0 }, { "empty", "Empty", 1 } }, "page:start/intro");
+		const std::string sidebar = r.Sidebar({ { "start", "Getting started", 0, "" }, { "empty", "Empty", 1, "" } }, "page:start/intro");
 		CHECK(sidebar.rfind("    <h2>Getting started</h2>\n    <a href=\"../../manual/start/intro.html\" class=\"current\">Introduction</a>\n"
 							"    <h2>Reference</h2>\n    <a href=\"../../index/components.html\">Components</a>\n", 0) == 0);
 		CHECK(sidebar.find("Empty") == std::string::npos);
@@ -165,6 +179,21 @@ namespace lantern_html_tests {
 		CHECK(out.find("<p>click x</p>") != std::string::npos);
 		REQUIRE(r.Errors().size() == 3);
 		CHECK(r.Errors()[0].rfind("page:start/intro:3: an unknown callout kind", 0) == 0);
+	}
+
+	TEST_CASE("html: a callout folded, folding and open, or titled; the export writes it back the same")
+	{
+		const doc::Database db = Sample();
+		html::Renderer r(db);
+		r.BeginPage("home");
+		CHECK(r.Page("> [!NOTE]- For modders\n> the key\n")
+			== "<details class=\"callout note\"><summary class=\"title\">For modders</summary>\n<p>the key</p>\n</details>\n");
+		CHECK(r.Page("> [!TIP]+\n> x\n") == "<details class=\"callout tip\" open><summary class=\"title\">Tip</summary>\n<p>x</p>\n</details>\n");
+		CHECK(r.Page("> [!WARNING] Mind the gap\n> x\n")
+			== "<div class=\"callout warning\"><div class=\"title\">Mind the gap</div>\n<p>x</p>\n</div>\n");
+		// No space after the marker: a plain quote, as before.
+		CHECK(r.Page("> [!NOTE]x\n").rfind("<blockquote>", 0) == 0);
+		CHECK(r.Markdown("> [!NOTE]- For modders\n> the key\n", "/docs/").Text.find("> [!NOTE]- For modders") != std::string::npos);
 	}
 
 } // namespace lantern_html_tests

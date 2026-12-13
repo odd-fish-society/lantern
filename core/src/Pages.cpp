@@ -129,6 +129,8 @@ namespace lantern::doc {
 				return Cell(e.Brief);
 			if (v == "first-flag")
 				return Cell(e.Flags.empty() ? std::string() : e.Flags.front());
+			if (v == "image")
+				return e.Image.empty() ? std::string() : "![](/" + e.Image + ")";
 			if (v == "chord")
 			{
 				const std::string chord = ChordLabel(e.Default, vocab);
@@ -260,6 +262,10 @@ namespace lantern::doc {
 		const Vocabulary& vocab = db.VocabularyOf(e);
 		const Kind* kind = vocab.FindKind(e.Kind);
 		std::string md = "# " + DisplayName(e, vocab) + "\n\n";
+		// The picture: a paragraph of its own under the title (`/` is the
+		// site's root, whatever the page's folder).
+		if (!e.Image.empty())
+			md += "![" + md::DocLinkText(DisplayName(e, vocab)) + "](/" + e.Image + ")\n\n";
 		if (kind && kind->Page)
 		{
 			md += e.Body + "\n";
@@ -291,9 +297,11 @@ namespace lantern::doc {
 			md += "> [!WARNING]\n> Deprecated: " + e.Deprecated + "\n\n";
 		if (!e.Signature.empty() && kind && kind->HasSignature)
 			md += md::CodeFence(e.Signature, kind->SignatureLanguage) + "\n\n";
-		if (!e.Brief.empty())
+		// A body that opens with the brief carries it (a game's description,
+		// kept whole): the brief is not said twice.
+		if (!e.Brief.empty() && e.Body.compare(0, e.Brief.size(), e.Brief) != 0)
 			md += e.Brief + "\n\n";
-		else if (e.Body.empty())
+		else if (e.Brief.empty() && e.Body.empty())
 			md += "*No description yet.*\n\n";
 		if (!e.Body.empty())
 			md += e.Body + "\n\n";

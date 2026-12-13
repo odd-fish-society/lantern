@@ -105,7 +105,7 @@ namespace lantern_doc_model_tests {
 		doc::DatabaseFile file;
 		file.Plugin = "engine";
 		file.Build = "abc123";
-		file.Sections = { { "start", "Getting started", 0 }, { "editor", "The editor", 1 } };
+		file.Sections = { { "start", "Getting started", 0, "The first steps." }, { "editor", "The editor", 1, "" } };
 		doc::Entry page;
 		page.Id = "page:start/intro";
 		page.Kind = "page";
@@ -122,6 +122,8 @@ namespace lantern_doc_model_tests {
 		REQUIRE(read.Sections.size() == 2);
 		CHECK(read.Sections[1].Title == "The editor");
 		CHECK(read.Sections[1].Order == 1);
+		CHECK(read.Sections[0].Description == "The first steps.");
+		CHECK(read.Sections[1].Description.empty());
 		REQUIRE(read.Entries.size() == 1);
 		CHECK(read.Entries[0].Order == 2);
 		CHECK(read.Entries[0].Section == "start");
@@ -448,7 +450,7 @@ namespace lantern_doc_model_tests {
 		doc::Entry page = Make("page:start/guide", "page", "Guide", "Where to begin.");
 		page.Section = "start";
 		withPage.Add({ page });
-		const std::string home = doc::HomeMarkdown(withPage, { { "start", "Getting started", 0 }, { "empty", "Empty", 1 } }, "Lantern", "The intro.");
+		const std::string home = doc::HomeMarkdown(withPage, { { "start", "Getting started", 0, "" }, { "empty", "Empty", 1, "" } }, "Lantern", "The intro.");
 		CHECK(home.rfind("# Lantern\n\nThe intro.\n\n## Getting started\n\n- [[page:start/guide]] - Where to begin.\n\n## Reference\n\n", 0) == 0);
 		CHECK(home.find("## Empty") == std::string::npos);
 		CHECK(home.find("- [[index:shortcuts]]\n") != std::string::npos);

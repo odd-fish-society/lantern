@@ -1,0 +1,19 @@
+﻿# Pray at the shrine for a blessing.
+x_pray_decision = {
+	decision_group_type = major
+	selection_tooltip = x_pray_decision_tooltip
+	cost = { piety = x_pray_cost }
+	cooldown = { years = 5 }
+	is_shown = { is_landed = yes }
+	is_valid = {
+		custom_tooltip = { text = x_pray_need_shrine_tt has_trait = pilgrim }
+		is_at_war = no
+	}
+	effect = {
+		custom_tooltip = x_pray_decision_effect_tt
+		hidden_effect = { custom_tooltip = x_secret_tt x_bless_effect = { AMOUNT = 10 } }
+	}
+}
+vanilla_decision = {
+	cost = { gold = 1 }
+}

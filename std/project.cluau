@@ -12,6 +12,7 @@
 const fs = require("@std/fs")
 const json = require("@std/json")
 const native = require("@lantern/native")
+const paradox = require("@lantern/paradox")
 const types = require("@lantern/types")
 
 export type Entry = types.Entry
@@ -37,6 +38,19 @@ export type Options = {
 	site: string?,
 	// The project's version (a release's), recorded by `lantern build`.
 	version: string?,
+	// The site's look: "reference" (the default: monospace, a help panel's)
+	// or "prose" (proportional text for a manual or a wiki, monospace code).
+	theme: string?,
+	// A stylesheet of the project's (its path), loaded after the site's.
+	stylesheet: string?,
+	// Entries' pictures (std/images.cluau): the cache's folder (default
+	// "images", kept with the docs) and the size every converted picture is
+	// fitted within.
+	images: types.ImageOptions?,
+	// The home page as cards: `start`, the cards a first-time reader begins
+	// with, and `reference`, the index pages in groups. Without it the home
+	// page lists every page.
+	home: types.HomeOptions?,
 }
 
 export type Coverage = {
@@ -94,6 +108,7 @@ export type Project = {
 	modules: (self: Project, spec: ScriptSpec) -> (),
 	declarations: (self: Project, spec: ScriptSpec) -> (),
 	commands: (self: Project, spec: CommandsSpec) -> (),
+	paradox: (self: Project, spec: paradox.Spec) -> (() -> paradox.Game),
 	warnings: { string },
 }
 
@@ -321,6 +336,40 @@ function ProjectMethods.declarations(self: Project, spec: ScriptSpec) {
 	scriptProducer(self, "declarations", spec, native.declarationEntries)
 }
 
+// The Paradox producer (std/paradox.cluau): a Jomini game's mod script and
+// localisation as entries, and, unless `vocabulary = false`, their kinds
+// and the index pages `index:game` and `index:script`. It returns the way to
+// the mods as the producer reads them (a paradox.Game, read on first use
+// and once): a producer of the project's own asks it what the mods define.
+function ProjectMethods.paradox(self: Project, spec: paradox.Spec): () -> paradox.Game {
+	if (spec.plugin == nil) {
+		spec.plugin = self.name
+	}
+	if (spec.images == nil) {
+		spec.images = self.options.images
+	}
+	if (spec.vocabulary != false) {
+		const kinds, indexes = paradox.vocabulary(spec)
+		for (_, k in ipairs(kinds)) {
+			self:kind(k.id, k)
+		}
+		for (_, page in ipairs(indexes)) {
+			self:index(page)
+		}
+	}
+	let game: paradox.Game? = nil
+	const open = function(): paradox.Game {
+		if (game == nil) {
+			game = paradox.open(spec, self.warnings)
+		}
+		return game :: paradox.Game
+	}
+	self:producer("paradox", function(): { Entry } {
+		return open():entries()
+	})
+	return open
+}
+
 function ProjectMethods.commands(self: Project, spec: CommandsSpec) {
 	self:producer("commands", function(): { Entry } {
 		const process = require("@std/process")
@@ -475,6 +524,118 @@ function M.project(name: string, options: Options?): Project {
 // A value given on the command line (`--set name=value`), else `default`.
 function M.var(name: string, default: string): string {
 	return state.vars[name] || default
+}
+
+// ---- sources: another repository the docs are made from ----
+
+// Where a source comes from: a repository and its ref, or a folder.
+export type SourceSpec = {
+	// The repository to clone (`https://github.com/owner/repo.git`) and the
+	// branch, tag or commit to take (default: its default branch).
+	git: string?,
+	ref: string?,
+	// A folder to use as it is when there is no `git` (a checkout beside the
+	// docs, before the repository exists).
+	path: string?,
+	// Seconds between two fetches of a clone already there (default 600);
+	// `--set pull=always` fetches every time, `--set pull=never` never.
+	every: number?,
+}
+
+// A source as the project read it: its folder and the commit it was at.
+export type SourceInfo = { name: string, path: string, git: string?, ref: string?, commit: string? }
+
+const sources: { SourceInfo } = {}
+
+// A source's folder, from the docs' folder: `--set source.<name>=<dir>`
+// when given (your own checkout), else `path`, else a clone of `git` at
+// `ref` in `.lantern/sources/<name>`, made on first use and fetched again
+// once it is older than `every` seconds. A fetch that fails (no network)
+// keeps the clone there, with a warning; with no clone at all it is an
+// error. The commit each source was read at is `lantern.sources()`.
+function M.source(name: string, spec: SourceSpec): string {
+	const process = require("@std/process")
+	const time = require("@std/time")
+	const given = state.vars[`source.{name}`]
+	const info: SourceInfo = { name = name, path = "", git = spec.git, ref = spec.ref }
+	const commitOf = function(dir: string): string? {
+		const ok, r = pcall(process.run, { "git", "rev-parse", "HEAD" }, { cwd = dir, stderr = "capture" })
+		if (ok && (r :: any).code == 0) { // allow-any: process.run's result
+			return (string.match((r :: any).output, "^(%x+)") :: string?) // allow-any: likewise
+		}
+		return nil
+	}
+	if (given != nil || spec.git == nil) {
+		info.path = given || spec.path || error(`lantern.source("{name}"): give it \`git\` or \`path\`, or --set source.{name}=<dir>`)
+		if (!fs.isDir(info.path)) {
+			error(`lantern.source("{name}"): {info.path} is not a folder`)
+		}
+		info.commit = commitOf(info.path)
+		table.insert(sources, info)
+		return info.path
+	}
+	const dir = `.lantern/sources/{name}`
+	info.path = dir
+	const stamp = `.lantern/sources/{name}.fetched`
+	const pull = state.vars.pull || "auto"
+	const git = function(args: { string }, cwd: string?): (boolean, string) {
+		const argv: { string } = { "git" }
+		for (_, a in ipairs(args)) {
+			table.insert(argv, a)
+		}
+		const ok, r = pcall(process.run, argv, { cwd = cwd, stderr = "merge", timeout = 300 })
+		if (!ok) {
+			return false, tostring(r)
+		}
+		return (r :: any).code == 0, (r :: any).output // allow-any: process.run's result
+	}
+	// The stamp: when the clone was last fetched, and from what (a change of
+	// `git` or `ref` fetches at once, whatever `every` says).
+	const want = `{spec.git} {spec.ref || "HEAD"}`
+	const fresh = !fs.isDir(dir .. "/.git")
+	let last = 0
+	let from = ""
+	if (!fresh && fs.isFile(stamp)) {
+		const t, f = string.match(fs.read(stamp), "^(%d+)%s*(.-)%s*$")
+		last = tonumber(t || "0") || 0
+		from = f || ""
+	}
+	if (!fresh && (pull == "never" || (pull != "always" && from == want && time.now() - last < (spec.every || 600)))) {
+		info.commit = commitOf(dir)
+		table.insert(sources, info)
+		return dir
+	}
+	// One way for a new clone and an old one: fetch the ref (a branch, a tag
+	// or a commit; `clone --branch` takes no commit) and check it out.
+	if (fresh) {
+		fs.mkdir(dir)
+		const ok, out = git({ "init", "--quiet" }, dir)
+		if (!ok) {
+			error(`lantern.source("{name}"): git init {dir}: {out}`)
+		}
+	}
+	git({ "remote", "remove", "origin" }, dir)
+	git({ "remote", "add", "origin", spec.git :: string }, dir)
+	let ok, out = git({ "fetch", "--depth", "1", "origin", spec.ref || "HEAD" }, dir)
+	if (ok) {
+		ok, out = git({ "checkout", "--quiet", "--force", "--detach", "FETCH_HEAD" }, dir)
+	}
+	if (ok) {
+		fs.write(stamp, `{math.floor(time.now())} {want}`)
+	} else if (fresh) {
+		fs.remove(dir, true) // no half-made clone left to be taken for a good one
+		error(`lantern.source("{name}"): fetching {spec.ref || "HEAD"} of {spec.git}: {out}`)
+	} else {
+		io.writeError(`warning: lantern.source("{name}"): fetching {spec.ref || "HEAD"} of {spec.git} failed, so the clone there is used: {out}\n`)
+	}
+	info.commit = commitOf(dir)
+	table.insert(sources, info)
+	return dir
+}
+
+// The sources the project read, and the commit each was at.
+function M.sources(): { SourceInfo } {
+	return sources
 }
 
 // The first `major.minor.patch` in a file (a version header, a CHANGELOG):

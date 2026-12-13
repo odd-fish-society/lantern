@@ -1,5 +1,6 @@
 ---
 title: More
+description: Everything else about alpha, in one place.
 section: guide
 order: 1
 ---

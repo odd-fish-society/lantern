@@ -27,7 +27,21 @@ export type SiteOptions = {
 	intro: string,
 	footer: (info: { count: number, build: string }) -> string,
 	files: { [string]: string },
+	// The look: "reference" (the default: a help panel's monospace) or
+	// "prose" (a wiki's: proportional text, monospace code).
+	theme: string?,
+	// A stylesheet of the project's, loaded after the site's (custom.css).
+	stylesheet: string?,
+	// The home page's layout (cards); nil for the plain list of pages.
+	home: HomeOptions?,
 }
+
+// A card of the home page (std/types.cluau's HomeCard).
+export type HomeCard = types.HomeCard
+
+// The home page as cards (std/types.cluau's HomeOptions): where to start,
+// a card for each section, the reference's index pages in groups.
+export type HomeOptions = types.HomeOptions
 
 // What `exportMarkdown` reads and where it writes.
 export type ExportOptions = {
@@ -41,17 +55,198 @@ export type ExportOptions = {
 
 const M = {}
 
-// An entry's page: what the doc model writes, then the pages that link it.
+// An entry's page: what the doc model writes, then the pages that link it:
+// a list when they are of one kind, else one line per kind (the manual's
+// pages first, then the kinds by label), at most 40 of each.
 function M.entryMarkdown(db: any, e: Entry): string { // allow-any: the native database
 	let md = db:page(e.id) :: string
 	const backlinks = db:backlinks(e.id)
-	if (#backlinks > 0 && e.kind != "type") {
-		md = md .. "## Linked from\n\n"
-		for (i = 1, math.min(#backlinks, 20)) {
-			md = md .. "- [[" .. string.gsub(backlinks[i].id, "|", "\\|") .. "]]\n"
+	if (#backlinks == 0 || e.kind == "type") {
+		return md
+	}
+	const link = function(id: string): string {
+		return "[[" .. string.gsub(id, "|", "\\|") .. "]]"
+	}
+	type Group = { label: string, page: boolean, ids: { string } }
+	const groups: { Group } = {}
+	const byLabel: { [string]: Group } = {}
+	for (_, b in ipairs(backlinks)) {
+		const label = db:kindLabel(b.id) :: string
+		let g = byLabel[label]
+		if (g == nil) {
+			g = { label = label, page = b.kind == "page", ids = {} }
+			byLabel[label] = g
+			table.insert(groups, g)
+		}
+		table.insert(g.ids, b.id)
+	}
+	// The manual's pages first, then the kinds by their label: the same
+	// order whatever order the database's entries were produced in.
+	table.sort(groups, function(a: Group, b: Group): boolean {
+		if (a.page != b.page) {
+			return a.page
+		}
+		return a.label < b.label
+	})
+	md = md .. "## Linked from\n\n"
+	const cap = 40
+	for (_, g in ipairs(groups)) {
+		const shown: { string } = {}
+		for (i = 1, math.min(#g.ids, cap)) {
+			table.insert(shown, link(g.ids[i]))
+		}
+		const more = if (#g.ids > cap) ` and {#g.ids - cap} more` else ""
+		if (#groups == 1) {
+			md = md .. "- " .. table.concat(shown, "\n- ") .. (more != "" && `\n- …{more}` || "") .. "\n"
+		} else {
+			md = md .. `- **{g.label}** ({#g.ids}): ` .. table.concat(shown, ", ") .. more .. "\n"
 		}
 	}
 	return md
+}
+
+// A page's contents box: its second- and third-level headings, when it has
+// at least two sections and three headings ("" otherwise).
+function M.contents(markdown: string): string {
+	const items: { string } = {}
+	let sections = 0
+	for (_, h in ipairs(native.analyze(markdown).outline)) {
+		if (h.level == 2 || h.level == 3) {
+			if (h.level == 2) {
+				sections += 1
+			}
+			const text = string.gsub(string.gsub(h.text, "%[%[[^%]|]*|([^%]]*)%]%]", "%1"), "[%*`]", "")
+			table.insert(items, `      <li class="l{h.level}"><a href="#{native.escapeHtml(h.anchor)}">{native.escapeHtml(text)}</a></li>`)
+		}
+	}
+	if (sections < 2 || #items < 3) {
+		return ""
+	}
+	return "  <nav class=\"toc\" aria-label=\"On this page\"><details open><summary>On this page</summary>\n    <ol>\n"
+		.. table.concat(items, "\n") .. "\n    </ol>\n  </details></nav>\n"
+}
+
+// The home page as cards (SiteOptions.home): the intro, where to start, a
+// card for each section and the reference's index pages. After
+// renderer:begin("home"); a link that names no page is an error.
+function M.homeHtml(db: any, renderer: any, sections: { Section }, options: SiteOptions, errors: { string }): string { // allow-any: native values
+	const esc = native.escapeHtml
+	const home = options.home :: HomeOptions
+	const href = function(id: string): string {
+		if (!renderer:resolves(id)) {
+			table.insert(errors, `home: the link {id} names no page`)
+		}
+		return esc(renderer:href(id))
+	}
+	const out: { string } = { `<h1 id="top">{esc(options.homeTitle)}</h1>` }
+	if (options.intro != "") {
+		table.insert(out, `<div class="lead">{renderer:page(options.intro)}</div>`)
+	}
+	if (home.start != nil && #(home.start :: { HomeCard }) > 0) {
+		table.insert(out, `<h2 id="start-here">Start here</h2>`)
+		table.insert(out, "<div class=\"cards start\">")
+		for (_, c in ipairs(home.start :: { HomeCard })) {
+			table.insert(out, `<a class="card" href="{href(c.link)}"><strong>{esc(c.title)}</strong>`
+				.. (if (c.text != nil) `<span>{esc(c.text :: string)}</span>` else "") .. "</a>")
+		}
+		table.insert(out, "</div>")
+	}
+	table.insert(out, `<h2 id="sections">The manual</h2>`)
+	table.insert(out, "<div class=\"cards sections\">")
+	for (_, sec in ipairs(sections)) {
+		const pages = db:sectionPages(sec.id)
+		if (#pages > 0) {
+			const items: { string } = {}
+			for (_, p in ipairs(pages)) {
+				table.insert(items, `<li><a href="{href(p.id)}">{esc(p.name || p.id)}</a></li>`)
+			}
+			table.insert(out, `<section class="card" id="section-{esc(sec.id)}"><h3><a href="{href(pages[1].id)}">{esc(sec.title)}</a></h3>`
+				.. (if (sec.description != nil) `<p>{esc(sec.description :: string)}</p>` else "")
+				.. `<ul>{table.concat(items)}</ul></section>`)
+		}
+	}
+	table.insert(out, "</div>")
+	const titles: { [string]: string } = {}
+	const all: { string } = {}
+	for (_, index in ipairs(db:indexPages())) {
+		titles[index.id] = index.title
+		table.insert(all, index.id)
+	}
+	const groups = home.reference || (#all > 0 && { { title = "Reference", links = all } } || {})
+	if (#groups > 0) {
+		table.insert(out, `<h2 id="reference">Look something up</h2>`)
+		table.insert(out, "<div class=\"cards reference\">")
+		for (_, g in ipairs(groups)) {
+			const items: { string } = {}
+			for (_, id in ipairs(g.links)) {
+				table.insert(items, `<li><a href="{href(id)}">{esc(titles[id] || renderer:label(id))}</a></li>`)
+			}
+			table.insert(out, `<section class="card"><h3>{esc(g.title)}</h3><ul>{table.concat(items)}</ul></section>`)
+		}
+		table.insert(out, "</div>")
+	}
+	return table.concat(out, "\n") .. "\n"
+}
+
+// Markdown as the plain text a search result or a link's preview shows: a
+// link is its text (`[[id]]` its target's name), emphasis and code marks
+// are dropped.
+function M.plainText(db: any, markdown: string): string { // allow-any: the native database
+	let s = string.gsub(markdown, "%[%[[^%]|]*|([^%]]*)%]%]", "%1")
+	s = string.gsub(s, "%[%[([^%]]*)%]%]", function(target: string): string {
+		const id = string.match(target, "^[^#]*") || target
+		if (db:find(id) != nil) {
+			return db:displayName(id) :: string
+		}
+		return string.match(id, ":(.*)$") || id
+	})
+	s = string.gsub(s, "!?%[([^%]]*)%]%([^%)]*%)", "%1")
+	s = string.gsub(s, "[%*`]", "")
+	s = string.gsub(s, "%s+", " ")
+	return util.trim(s)
+}
+
+// What a manual page says beyond its brief, for the search box: its
+// headings, then the start of its text (at most `limit` characters), as
+// plain text.
+function M.searchText(db: any, markdown: string, limit: number): string { // allow-any: the native database
+	const heads: { string } = {}
+	for (_, h in ipairs(native.analyze(markdown).outline)) {
+		if (h.level >= 2) {
+			table.insert(heads, h.text)
+		}
+	}
+	// The text: paragraphs and list items, not tables, code or headings.
+	const prose: { string } = {}
+	let fenced = false
+	for (line in string.gmatch(markdown .. "\n", "([^\n]*)\n")) {
+		if (string.find(line, "^%s*```") != nil) {
+			fenced = !fenced
+		} else if (!fenced && string.find(line, "^%s*|") == nil && string.find(line, "^%s*#") == nil) {
+			table.insert(prose, (string.gsub(line, "^%s*[>%-%*]+%s*", "")))
+		}
+	}
+	let text = M.plainText(db, table.concat(prose, " "))
+	if (#text > limit) {
+		// At a space, so a cut never splits a character.
+		const cut = string.sub(text, 1, limit)
+		text = string.match(cut, "^(.*)%s") || ""
+	}
+	return M.plainText(db, table.concat(heads, " · ")) .. " · " .. text
+}
+
+// The site's stylesheet for a project: a `@font-face` whose file the
+// project does not ship (`files`, project:siteFiles) is left out, so a page
+// asks for no file that is not there and the stack's next font shows.
+function M.stylesheet(css: string, files: { [string]: string }): string {
+	const kept: { string } = {}
+	for (_, line in ipairs(util.lines(css))) {
+		const font = string.match(line, "^@font%-face.-url%(\"([^\"]+)\"%)")
+		if (font == nil || files[font :: string] != nil) {
+			table.insert(kept, line)
+		}
+	}
+	return table.concat(kept, "\n") .. "\n"
 }
 
 // A page's heading anchors, in order.
@@ -132,19 +327,113 @@ function M.render(options: SiteOptions): (number, { string }) {
 	let shell = native.siteFile("template.html") :: string
 	shell = util.replaceAll(shell, "{{project}}", native.escapeHtml(options.projectTitle))
 	shell = util.replaceAll(shell, "{{brand}}", native.escapeHtml(options.brand))
+	const theme = options.theme || "reference"
+	if (theme != "reference" && theme != "prose") {
+		return 0, { `the site's theme "{theme}" is not one of reference, prose` }
+	}
+	shell = util.replaceAll(shell, "{{theme}}", "theme-" .. theme)
 	fs.remove(options.out, true)
 	fs.mkdir(options.out)
 
 	let pages = 0
 	const renderer = native.renderer(db, true)
-	const emit = function(id: string, title: string, markdown: string) {
+	const esc = native.escapeHtml
+	const main = db:projects()[1].project
+
+	// Where an entry is listed: the first index page whose blocks select its
+	// kind (the project's vocabulary), for the breadcrumbs.
+	const indexOfKind: { [string]: { id: string, title: string, heading: string? } } = {}
+	const isIndex: { [string]: boolean } = {}
+	if (options.vocabulary != nil) {
+		const v = require("@std/json").decode(options.vocabulary :: string) :: any // allow-any: the vocabulary's JSON form
+		for (_, page in ipairs(v.indexes || {})) {
+			isIndex[page.id] = true
+			for (_, block in ipairs(page.blocks || {})) {
+				for (_, sel in ipairs(block.select || {})) {
+					if (sel.kind != nil && indexOfKind[sel.kind] == nil) {
+						indexOfKind[sel.kind] = { id = page.id, title = page.title,
+							heading = (block.heading != nil && block.heading != "") && block.heading || nil }
+					}
+				}
+			}
+		}
+	}
+	// Each index page's headings' anchors, by the heading's text (filled
+	// before any page is written): an entry's trail leads to its block.
+	const headingAnchor: { [string]: { [string]: string } } = {}
+	const sectionTitle: { [string]: string } = {}
+	for (_, sec in ipairs(sections)) {
+		sectionTitle[sec.id] = sec.title
+	}
+	// The trail above a page's title: home, then its section (a manual page)
+	// or the index page that lists it (an entry). After renderer:begin(id).
+	const crumbs = function(id: string): string {
+		const home = `<a href="{esc(renderer:href("home"))}">Home</a>`
+		const sep = " <span class=\"sep\">/</span> "
+		if (isIndex[id]) {
+			// An index page: under the home page's reference.
+			const to = if (options.home != nil) `<a href="{esc(renderer:href("home"))}#reference">Reference</a>` else "<span>Reference</span>"
+			return "  <nav class=\"crumbs\" aria-label=\"Where this page is\">" .. home .. sep .. to .. "</nav>\n"
+		}
+		const e = db:find(id)
+		if (e == nil || (e.project != nil && e.project != main)) {
+			return ""
+		}
+		const parts = { home }
+		if (e.kind == "page") {
+			const pages = if (e.section != nil && e.section != "") db:sectionPages(e.section) else {}
+			if (#pages > 0 && pages[1].id != id) {
+				table.insert(parts, `<a href="{esc(renderer:href(pages[1].id))}">{esc(sectionTitle[e.section] || e.section)}</a>`)
+			} else if (#pages > 0) {
+				table.insert(parts, `<span>{esc(sectionTitle[e.section] || e.section)}</span>`)
+			}
+		} else if (indexOfKind[e.kind] != nil) {
+			const index = indexOfKind[e.kind]
+			table.insert(parts, `<a href="{esc(renderer:href(index.id))}">{esc(index.title)}</a>`)
+			const anchor = index.heading != nil && (headingAnchor[index.id] || {})[index.heading :: string] || nil
+			// The block's heading, unless it only says the index's title again.
+			if (anchor != nil && index.heading != index.title) {
+				table.insert(parts, `<a href="{esc(renderer:href(index.id))}#{esc(anchor :: string)}">{esc(index.heading :: string)}</a>`)
+			}
+		}
+		return "  <nav class=\"crumbs\" aria-label=\"Where this page is\">" .. table.concat(parts, sep) .. "</nav>\n"
+	}
+
+	// The files the pages name (an entry's picture; a page's own pictures and
+	// the files it links at the site's root), copied once each: an entry's
+	// picture below, a page's own here.
+	const pictures: { [string]: boolean } = {}
+	const entryPictures: { [string]: boolean } = {}
+	for (_, e in ipairs(db:all())) {
+		if (e.image != nil) {
+			entryPictures[e.image :: string] = true
+		}
+	}
+	const emit = function(id: string, title: string, markdown: string, html: string?) {
 		const file = db:sitePath(id)
 		renderer:begin(id)
 		let page = shell
 		page = util.replaceAll(page, "{{title}}", native.escapeHtml(title))
+		const toc = if (html != nil) "" else M.contents(markdown)
+		page = util.replaceAll(page, "{{crumbs}}", crumbs(id))
+		page = util.replaceAll(page, "{{head}}", if (options.stylesheet != nil) "<link rel=\"stylesheet\" href=\"{{root}}custom.css\">\n" else "")
+		page = util.replaceAll(page, "{{pageClass}}", if (toc != "") " has-toc" else "")
+		page = util.replaceAll(page, "{{toc}}", toc)
 		page = util.replaceAll(page, "{{root}}", native.rootFor(file))
 		page = util.replaceAll(page, "{{sidebar}}", renderer:sidebar(sections, id))
-		page = util.replaceAll(page, "{{content}}", "<article>\n" .. renderer:page(markdown) .. "</article>")
+		page = util.replaceAll(page, "{{content}}", "<article" .. (if (html != nil) " class=\"home\"" else "") .. ">\n"
+			.. (html || renderer:page(markdown)) .. "</article>")
+		for (_, picture in ipairs(renderer:files())) {
+			if (!pictures[picture] && !entryPictures[picture]) {
+				pictures[picture] = true
+				const ok, err = pcall(function() {
+					util.writeFile(path.join(options.out, picture), fs.read(picture))
+				})
+				if (!ok) {
+					table.insert(errors, `{id}: its file /{picture}: {err}`)
+				}
+			}
+		}
 		page = util.replaceAll(page, "{{footer}}", footer)
 		const ok, err = pcall(util.writeFile, path.join(options.out, file), page)
 		if (!ok) {
@@ -172,16 +461,38 @@ function M.render(options: SiteOptions): (number, { string }) {
 	const anchors: { [string]: { string } } = {}
 	for (_, page in ipairs(queue)) {
 		anchors[page.id] = M.anchors(page.markdown)
+		if (isIndex[page.id]) {
+			const byText: { [string]: string } = {}
+			for (_, h in ipairs(native.analyze(page.markdown).outline)) {
+				byText[h.text] = h.anchor
+			}
+			headingAnchor[page.id] = byText
+		}
 	}
 	for (id, md in pairs(entryPages)) {
 		anchors[id] = M.anchors(md)
 	}
 	renderer:setAnchors(anchors)
 	for (_, page in ipairs(queue)) {
-		emit(page.id, page.title, page.markdown)
+		if (page.id == "home" && options.home != nil) {
+			renderer:begin("home")
+			emit(page.id, page.title, page.markdown, M.homeHtml(db, renderer, sections, options, errors))
+		} else {
+			emit(page.id, page.title, page.markdown)
+		}
 	}
 	const search: { string } = {}
 	for (_, e in ipairs(db:all())) {
+		// The entry's picture, from the image cache the build made.
+		if (e.image != nil && !pictures[e.image :: string]) {
+			pictures[e.image :: string] = true
+			const ok, err = pcall(function() {
+				util.writeFile(path.join(options.out, e.image :: string), fs.read(e.image :: string))
+			})
+			if (!ok) {
+				table.insert(errors, `{e.id}: its picture {e.image}: {err}`)
+			}
+		}
 		const md = entryPages[e.id]
 		const name = db:displayName(e.id)
 		emit(e.id, name, md)
@@ -189,10 +500,22 @@ function M.render(options: SiteOptions): (number, { string }) {
 		const label = if (e.project != nil && e.project != db:projects()[1].project) `{e.project} · {db:kindLabel(e.id)}` else db:kindLabel(e.id)
 		table.insert(search, "{\"i\":" .. native.jsonString(e.id) .. ",\"n\":" .. native.jsonString(e.name || "") .. ",\"d\":"
 			.. native.jsonString(name) .. ",\"c\":" .. native.jsonString(e.kind || "") .. ",\"k\":" .. native.jsonString(label)
-			.. ",\"b\":" .. native.jsonString(e.brief || "") .. ",\"p\":" .. native.jsonString(db:sitePath(e.id)) .. "}")
+			.. ",\"b\":" .. native.jsonString(M.plainText(db, e.brief || "")) .. ",\"p\":" .. native.jsonString(db:sitePath(e.id))
+			.. (if (e.image != nil) ",\"m\":" .. native.jsonString(e.image :: string) else "")
+			// A manual page's headings and opening, so a question finds the page that answers it.
+			.. (if (e.kind == "page") ",\"t\":" .. native.jsonString(M.searchText(db, e.body || "", 700)) else "") .. "}")
 	}
 	util.writeFile(path.join(options.out, "search.json"), "[\n" .. table.concat(search, ",\n") .. "\n]\n")
-	util.writeFile(path.join(options.out, "style.css"), native.siteFile("style.css") :: string)
+	util.writeFile(path.join(options.out, "style.css"), M.stylesheet(native.siteFile("style.css") :: string, options.files))
+	util.writeFile(path.join(options.out, "site.js"), native.siteFile("site.js") :: string)
+	if (options.stylesheet != nil) {
+		const ok, err = pcall(function() {
+			util.writeFile(path.join(options.out, "custom.css"), fs.read(options.stylesheet :: string))
+		})
+		if (!ok) {
+			table.insert(errors, `{options.stylesheet}: {err}`)
+		}
+	}
 	util.writeFile(path.join(options.out, "search.js"), util.replaceAll(native.siteFile("search.js") :: string, "{{boost}}", M.boostObject(db:searchBoosts())))
 	const destinations: { string } = {}
 	for (to in pairs(options.files)) {
@@ -352,9 +675,30 @@ function M.exportMarkdown(options: ExportOptions): (number, { string }) {
 	for (_, info in ipairs(projects)) {
 		const folder = db:pagePath(if (info.project == db:projects()[1].project) "home" else `{info.project}/home`).folder :: string
 		const pageRows: { string } = {}
+		const pictures: { string } = {}
+		const copied: { [string]: boolean } = {}
 		for (_, page in ipairs(info.pages)) {
+			// The entry's picture goes with its pages, at the path its links
+			// name (the base, then the picture's path in the image cache).
+			const picture = page.entry != nil && (page.entry :: Entry).image || nil
+			if (picture != nil && !copied[picture :: string]) {
+				copied[picture :: string] = true
+				if (fs.isFile(picture :: string)) {
+					util.writeFile(path.join(options.out, folder, picture :: string), fs.read(picture :: string))
+					table.insert(pictures, native.jsonString(picture :: string))
+				} else {
+					io.writeError(`note: {page.id}: its picture {picture} is not here (render where the project's image cache is)\n`)
+				}
+			}
 			renderer:begin(page.id)
 			const out = renderer:markdown(page.markdown, options.base)
+			for (_, own in ipairs(renderer:files())) {         // a page's own pictures and linked files
+				if (!copied[own] && fs.isFile(own)) {
+					copied[own] = true
+					util.writeFile(path.join(options.out, folder, own), fs.read(own))
+					table.insert(pictures, native.jsonString(own))
+				}
+			}
 			const place = db:pagePath(page.id)
 			const file = if (place.path == "") "index.md" else place.path .. ".md"
 			const ok, err = pcall(util.writeFile, path.join(options.out, folder, file), out.text)
@@ -378,6 +722,7 @@ function M.exportMarkdown(options: ExportOptions): (number, { string }) {
 				{ "kindLabel", jsonText(e != nil && db:kindLabel(page.id) || nil) },
 				{ "brief", jsonText(e != nil && (e :: Entry).brief || nil) },
 				{ "source", jsonText(e != nil && (e :: Entry).source || nil) },
+				{ "image", jsonText(e != nil && (e :: Entry).image || nil) },
 				{ "headings", jsonList(headings, "\t\t\t") },
 			}, "\t\t"))
 		}
@@ -426,6 +771,7 @@ function M.exportMarkdown(options: ExportOptions): (number, { string }) {
 			{ "indexes", jsonList(indexIds, "\t") },
 			{ "searchBoosts", jsonList(boosts, "\t") },
 			{ "pages", jsonList(pageRows, "\t") },
+			{ "images", jsonList(pictures, "\t") },
 		}, "") .. "\n"
 		util.writeFile(path.join(options.out, folder, "manifest.json"), manifest)
 	}

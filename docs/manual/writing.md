@@ -41,7 +41,9 @@ The page's text.
 
 Its id is `page:<path under docs/manual/, without .md>` (or the front
 matter's `id:`); `section` must be one of the project's sections; `order`
-places it in its section (then the title).
+places it in its section (then the title). Its brief is the first sentence of
+its first paragraph, or the front matter's `description:` when the page opens
+on something that reads badly in an index (a fragment, a quote, a table).
 
 ## Markdown
 
@@ -51,18 +53,26 @@ help panel:
 - `#` headings (each gets an anchor: its words in lower case joined by `-`,
   letters in any script kept; a second heading of the same words gets `-1`);
 - paragraphs, `*emphasis*`, `**strong**`, `***both***`, `` `code` ``;
-- fenced code (``` or ~~~) with a language, coloured for cluau and Luau;
+- fenced code (``` or ~~~) with a language, coloured for cluau, Luau and
+  Paradox script (`pdx`, `paradox`, `jomini`);
 - lists (`-`, `*`, `+`, `1.`), nested by indentation; only a list starting at
   1 interrupts a paragraph;
 - block quotes, and callouts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`,
-  `[!WARNING]`, `[!CAUTION]`;
+  `[!WARNING]`, `[!CAUTION]`; a title after the marker names it
+  (`> [!TIP] Mind the gap`), and `-` folds it shut under its title
+  (`> [!NOTE]- For modders`), `+` folds it open, as Obsidian writes them
+  (the Markdown export keeps them so; GitHub shows them as quotes);
 - pipe tables with an alignment row (`|:--|--:|`); the header and the
   alignment row have as many cells;
 - `---` rules, `[links](url)`, `<https://autolinks>`, `![images](path)`,
   entity references (`&amp;`, `&#8212;`), backslash escapes.
 
 Raw HTML is text. A link's target is a path or an http(s), mailto or ftp url
-(`javascript:` and the like are refused). What the parser had to guess at - an
+(`javascript:` and the like are refused). A picture or a link at the site's
+root (`![a map](/images/map.png)`, `[the full map](/images/map.png)`) is the
+project's file of that path: the site and the Markdown export carry it, and
+the link works from any page however deep. A table whose header cells are
+all empty (a table of names and values) is drawn without a header row. What the parser had to guess at - an
 unknown callout, a table whose rows disagree, an unclosed fence - is a
 finding of `lantern check`.
 

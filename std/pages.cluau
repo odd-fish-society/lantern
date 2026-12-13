@@ -56,8 +56,10 @@ function M.read(file: string, plugin: string): (Entry?, string?) {
 		source = file .. ":1",
 		plugin = plugin,
 	}
-	// The brief: the first sentence of the first prose paragraph (headings,
-	// fences, tables and quotes are not prose).
+	// The brief: the front matter's `description` when it has one (a page that
+	// opens on a fragment, a quote or a table reads badly in an index), else the
+	// first sentence of the first prose paragraph (headings, fences, tables and
+	// quotes are not prose).
 	let paragraph = ""
 	for (_, line in ipairs(util.lines(entry.body :: string))) {
 		const t = util.trim(line)
@@ -73,7 +75,8 @@ function M.read(file: string, plugin: string): (Entry?, string?) {
 		}
 		paragraph = paragraph .. (paragraph == "" && "" || " ") .. t
 	}
-	entry.brief = native.firstSentence(paragraph)
+	const described = front.description || ""
+	entry.brief = described != "" && described || native.firstSentence(paragraph)
 	return entry, nil
 }
 

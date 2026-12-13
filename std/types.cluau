@@ -15,12 +15,33 @@ export type Entry = {
 	seeAlso: { string }?,
 	deprecated: string?,
 	source: string?,
+	image: string?,
 	plugin: string?,
 	section: string?,
 	order: number?,
 }
 
-export type Section = { id: string, title: string, order: number }
+export type Section = { id: string, title: string, order: number, description: string? }
+
+// Where entries' pictures are kept and how large (std/images.cluau).
+export type ImageOptions = {
+	// The cache's folder, from the project's (default "images").
+	cache: string?,
+	// Every converted picture fitted within this many pixels (default: none).
+	size: number?,
+}
+
+// A card of the home page: a title, a line under it, the page it opens.
+export type HomeCard = { title: string, text: string?, link: string }
+
+// The home page as cards (std/site.cluau): `start`, where a first-time
+// reader begins (under the intro); then a card for each section (its
+// description, its pages); then the reference's index pages, in `reference`
+// groups (default: one).
+export type HomeOptions = {
+	start: { HomeCard }?,
+	reference: { { title: string, links: { string } } }?,
+}
 
 export type DatabaseFile = {
 	project: string,

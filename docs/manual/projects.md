@@ -89,12 +89,16 @@ the export.
 The manifest (`schema` 1; a site should refuse a schema it does not know)
 holds the project's `version`, `commit`, `build` and `reached` projects;
 its `sections`, each with its pages' ids in order; its `indexes`; the
-`searchBoosts` of its kinds; and its `pages`, each with:
+`searchBoosts` of its kinds; its `images`, the pictures and other files it wrote; and its
+`pages`, each with:
 
 - `id` (always `<project>/<kind>:<name>`), `role` (`home`, `index`,
   `page` for a manual page, `entry`), `path` and `file`;
 - `title`, and for an entry or a manual page its `name`, `kind`,
   `kindLabel`, `brief` and `source` (`path:line`);
+- `image`: an entry's picture, its path under the project's folder (the
+  export writes the picture there, and the page links it at `--base` and
+  that path);
 - `headings`: every heading of the page in order, with its `level`, `text`
   and `anchor` - Lantern's anchors, which the page's links use. A site
   gives the page's headings these ids rather than making its own.

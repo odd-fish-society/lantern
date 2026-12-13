@@ -12,6 +12,25 @@
 
 namespace lantern::html {
 
+	namespace {
+
+		// `/images/x.png`: a path from the site's root (not `//host/...`).
+		bool IsSiteRooted(std::string_view target)
+		{
+			return target.size() > 1 && target[0] == '/' && target[1] != '/';
+		}
+
+		// A Markdown export's base with `{project}` made the project's folder.
+		std::string BaseFor(std::string_view base, const std::string& folder)
+		{
+			std::string out(base);
+			for (size_t at = out.find("{project}"); at != std::string::npos; at = out.find("{project}", at + folder.size()))
+				out.replace(at, 9, folder);
+			return out;
+		}
+
+	} // namespace
+
 	std::string Escape(std::string_view text)
 	{
 		std::string out;
@@ -67,6 +86,7 @@ namespace lantern::html {
 	void Renderer::BeginPage(std::string_view id)
 	{
 		m_CurrentPage = std::string(id);
+		m_Files.clear();
 		m_Root = RootFor(doc::SitePath(id, m_Db));
 		// Links on the page resolve in its project first.
 		if (const doc::Entry* e = m_Db.Find(id))
@@ -134,7 +154,13 @@ namespace lantern::html {
 			case K::Code: out += "<code>" + Escape(in.Text) + "</code>"; break;
 			case K::Link:
 				if (md::IsSafeUrl(in.Target))
-					out += "<a href=\"" + Escape(LinkHref(in.Target, {})) + "\">" + Inlines(in.Children) + "</a>";
+				{
+					// `/path`: a file at the site's root, from the page's folder.
+					if (IsSiteRooted(in.Target))
+						m_Files.push_back(std::string(md::SplitAnchor(in.Target).first.substr(1)));
+					const std::string href = IsSiteRooted(in.Target) ? m_Root + in.Target.substr(1) : LinkHref(in.Target, {});
+					out += "<a href=\"" + Escape(href) + "\">" + Inlines(in.Children) + "</a>";
+				}
 				else
 				{
 					m_Errors.push_back(m_CurrentPage + ": the link target " + in.Target + " is not a path or an http(s), mailto or ftp url");
@@ -143,7 +169,13 @@ namespace lantern::html {
 				break;
 			case K::Image:
 				if (md::IsSafeUrl(in.Target))
-					out += "<img src=\"" + Escape(in.Target) + "\" alt=\"" + Escape(in.Text) + "\">";
+				{
+					// `/path`: the site's root, from the page's folder.
+					if (IsSiteRooted(in.Target))
+						m_Files.push_back(in.Target.substr(1));
+					const std::string src = IsSiteRooted(in.Target) ? m_Root + in.Target.substr(1) : in.Target;
+					out += "<img src=\"" + Escape(src) + "\" alt=\"" + Escape(in.Text) + "\" loading=\"lazy\">";
+				}
 				else
 				{
 					m_Errors.push_back(m_CurrentPage + ": the image source " + in.Target + " is not a path or an http(s) url");
@@ -251,16 +283,35 @@ namespace lantern::html {
 					out += "<blockquote>\n" + Blocks(b.Children) + "</blockquote>\n";
 				else
 				{
-					std::string title = b.Info;
-					title[0] = (char)std::toupper((unsigned char)title[0]);
-					out += "<div class=\"callout " + Escape(b.Info) + "\"><div class=\"title\">" + Escape(title) + "</div>\n" + Blocks(b.Children) + "</div>\n";
+					std::string title = b.Text;
+					if (title.empty())
+					{
+						title = b.Info;
+						title[0] = (char)std::toupper((unsigned char)title[0]);
+					}
+					if (b.Level > 0) // a fold: open (1) or closed (2)
+						out += "<details class=\"callout " + Escape(b.Info) + "\"" + (b.Level == 1 ? " open" : "") + "><summary class=\"title\">"
+							+ Escape(title) + "</summary>\n" + Blocks(b.Children) + "</details>\n";
+					else
+						out += "<div class=\"callout " + Escape(b.Info) + "\"><div class=\"title\">" + Escape(title) + "</div>\n" + Blocks(b.Children) + "</div>\n";
 				}
 				break;
 			case K::Table:
 			{
+				// The header row in <thead>, the rest in <tbody>: the site's
+				// table filter reads the body's rows only. A header of empty
+				// cells (a table of names and values, which Markdown cannot
+				// write without one) is left out.
+				bool blankHead = !b.Rows.empty();
+				for (size_t c = 0; blankHead && c < b.Rows[0].size(); c++)
+					blankHead = Inlines(b.Rows[0][c]).empty();
 				out += "<div class=\"table-wrap\"><table>\n";
-				for (size_t r = 0; r < b.Rows.size(); r++)
+				for (size_t r = blankHead ? 1 : 0; r < b.Rows.size(); r++)
 				{
+					if (r == 0)
+						out += "<thead>";
+					else if (r == 1)
+						out += "<tbody>\n";
 					out += "<tr>";
 					for (size_t c = 0; c < b.Rows[r].size(); c++)
 					{
@@ -269,9 +320,9 @@ namespace lantern::html {
 						const char* tag = r == 0 ? "th" : "td";
 						out += std::string("<") + tag + align + ">" + Inlines(b.Rows[r][c]) + "</" + tag + ">";
 					}
-					out += "</tr>\n";
+					out += r == 0 ? "</tr></thead>\n" : "</tr>\n";
 				}
-				out += "</table></div>\n";
+				out += b.Rows.size() > 1 ? "</tbody></table></div>\n" : "</table></div>\n";
 				break;
 			}
 			}
@@ -323,10 +374,7 @@ namespace lantern::html {
 	{
 		const auto [id, anchor] = md::SplitAnchor(target);
 		const doc::PagePlace place = doc::PagePath(Target(id), m_Db);
-		std::string out(base);
-		for (size_t at = out.find("{project}"); at != std::string::npos; at = out.find("{project}", at + place.Folder.size()))
-			out.replace(at, 9, place.Folder);
-		return out + place.Path + (anchor.empty() ? std::string() : "#" + std::string(anchor));
+		return BaseFor(base, place.Folder) + place.Path + (anchor.empty() ? std::string() : "#" + std::string(anchor));
 	}
 
 	namespace {
@@ -361,8 +409,18 @@ namespace lantern::html {
 				out.push_back(TextInline(in.Text));
 				continue;
 			}
-			if (in.Kind == K::Link)
+			// A site-rooted picture or file (`/images/x.png`) under the project's
+			// base. (The page's own project's folder: its files are exported with
+			// it.) Asked before LinkHref, whose doc links are site-rooted too.
+			const bool rooted = (in.Kind == K::Image || in.Kind == K::Link) && IsSiteRooted(in.Target);
+			if (in.Kind == K::Link && !rooted)
 				in.Target = LinkHref(in.Target, base);
+			if (rooted)
+			{
+				m_Files.push_back(std::string(md::SplitAnchor(in.Target).first.substr(1)));
+				if (!base.empty())
+					in.Target = BaseFor(base, doc::PagePath(m_CurrentPage, m_Db).Folder) + in.Target.substr(1);
+			}
 			if (in.Kind != K::DocLink)
 			{
 				out.push_back(std::move(in));

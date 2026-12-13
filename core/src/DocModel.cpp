@@ -195,6 +195,7 @@ namespace lantern::doc {
 			list("seeAlso", e.SeeAlso);
 			str("deprecated", e.Deprecated);
 			str("source", e.Source);
+			str("image", e.Image);
 			str("plugin", e.Plugin);
 			str("section", e.Section);
 			if (e.Order != 0)
@@ -258,6 +259,7 @@ namespace lantern::doc {
 				e.SeeAlso = list(v, "seeAlso");
 				e.Deprecated = str(v, "deprecated");
 				e.Source = str(v, "source");
+				e.Image = str(v, "image");
 				e.Plugin = str(v, "plugin");
 				e.Section = str(v, "section");
 				if (auto it = v.FindMember("order"); it != v.MemberEnd() && it->value.IsInt())
@@ -284,6 +286,11 @@ namespace lantern::doc {
 				writer.String(s.Title.c_str(), (rapidjson::SizeType)s.Title.size());
 				writer.Key("order");
 				writer.Int(s.Order);
+				if (!s.Description.empty())
+				{
+					writer.Key("description");
+					writer.String(s.Description.c_str(), (rapidjson::SizeType)s.Description.size());
+				}
 				writer.EndObject();
 			}
 			writer.EndArray();
@@ -302,6 +309,8 @@ namespace lantern::doc {
 				s.Id = v["id"].GetString();
 				s.Title = v.HasMember("title") && v["title"].IsString() ? v["title"].GetString() : s.Id;
 				s.Order = v.HasMember("order") && v["order"].IsInt() ? v["order"].GetInt() : (int)out.size();
+				if (v.HasMember("description") && v["description"].IsString())
+					s.Description = v["description"].GetString();
 				out.push_back(std::move(s));
 			}
 			return true;

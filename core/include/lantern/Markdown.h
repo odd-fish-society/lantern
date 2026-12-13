@@ -8,7 +8,9 @@
 // **strong**, `code`, fenced code (``` or ~~~, with an info string), `-` /
 // `*` / `+` and `1.` lists (nested by indentation), block quotes (a first
 // line `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`
-// makes a callout), pipe tables with an alignment row (GitHub's rule: the
+// makes a callout; `[!NOTE]- Title` one folded under its title, `[!NOTE]+
+// Title` one that folds and starts open, `[!NOTE] Title` a titled one, as
+// Obsidian writes them), pipe tables with an alignment row (GitHub's rule: the
 // header and the alignment row have as many cells), `---` rules,
 // [links](url), <https://autolinks>, ![images](path), the doc links `[[id]]`
 // / `[[id|label]]` / `[[id#anchor]]`, and entity references (`&amp;`,
@@ -54,7 +56,8 @@ namespace lantern::md {
 		Code,      // Info (the language), Text
 		List,      // Ordered, Start, Children = the items
 		ListItem,  // Children
-		Quote,     // Info = "" or the callout kind (CalloutKinds()), Children
+		Quote,     // Info = "" or the callout kind (CalloutKinds()), Text = its title ("" for the kind's name),
+		           // Level = 0, or 1 folding and open, 2 folded; Children
 		Table,     // Rows (the first is the header), Aligns
 		Rule,
 	};

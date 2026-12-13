@@ -1,0 +1,1261 @@
+// The Paradox producer: the script and localisation of a game built on
+// Paradox's Jomini engine (Crusader Kings III's preset is built in), read
+// from one or more mod folders into entries. A game thing (a decision, an
+// interaction, a trait, a building...) is an entry under its in-game name,
+// its description its brief and body, the facts its script states (a cost,
+// a cooldown, a category) a table; a modding thing (a scripted effect,
+// trigger or value, an on_action) is an entry under its key, documented by
+// the comment block above it, with its parameters and its script.
+//
+// The roots are read in load order, as the game reads them: a later root's
+// file at the same path replaces an earlier root's, and a key defined again
+// replaces the earlier definition. Localisation is every
+// `localization/**/*.yml` of the spec's language in every root (and in
+// `base`, the game's own folder, when given: its texts resolve `$KEY$`
+// references and game concepts, and nothing of it becomes an entry); a file
+// under a `replace/` folder wins over the others.
+//
+// Reading is two steps. `open` reads the mods once into a Game: every
+// definition, the localisation, where the game's files are. `entries` makes
+// the entries from it. A project's own producer that writes about the same
+// mods asks the Game what they define (`has`, `name`, `text`, `picture`,
+// `file`) instead of reading them again: `project:paradox` returns the way
+// to it.
+
+const fs = require("@std/fs")
+const json = require("@std/json")
+const path = require("@std/path")
+const images = require("@lantern/images")
+const native = require("@lantern/native")
+const util = require("@lantern/util")
+const types = require("@lantern/types")
+
+type Entry = types.Entry
+
+// A fact: a row of an entry's table, read from a path of keys in its block
+// (`cost.gold`). `flag` makes the fact's text the entry's first flag (its
+// group on an index page). `names`: the localisation keys to try for the
+// value's own name (`{value}_name`), before the value's own key.
+export type Fact = { label: string, path: string, flag: boolean?, suffix: string?, names: { string }? }
+
+// A set: one folder's statements as entries of one kind. `name` and `desc`
+// are localisation keys to try in order, `{key}` the statement's key; a
+// `nameField` / `descField` the statement names its own keys in comes first.
+// `modding` sets read the comment as the entry's text; `events` reads an
+// event file (`namespace = x`, then `x.1 = { ... }`); `named` keeps only the
+// statements the localisation names (modifiers: the unnamed are internal).
+export type Set = {
+	kind: string,
+	label: string,
+	plural: string?,
+	folder: string,                  // a glob under a root
+	name: { string }?,
+	desc: { string }?,
+	nameField: string?,
+	descField: string?,
+	// What the game shows the player about it, beside its description: the
+	// field holding a tooltip's key (a decision's `selection_tooltip`), the
+	// blocks whose `custom_tooltip` / `custom_description` lines are "What it
+	// does" (a decision's `effect`; `hidden_effect` is left out, as the game
+	// leaves it out), and an event's options as its choices.
+	tooltipField: string?,
+	effects: { string }?,
+	// The trigger blocks whose `custom_tooltip` / `custom_description` lines
+	// are its requirements as the game lists them (a decision's `is_shown`
+	// and `is_valid`).
+	requires: { string }?,
+	choices: boolean?,
+	facts: { Fact }?,
+	modding: boolean?,
+	events: boolean?,
+	named: boolean?,
+	// The modifier lines (`monthly_prestige = 1`) of the statement and of its
+	// `*_modifier` blocks, as a table of effects: the lines the localisation
+	// names (`MOD_MONTHLY_PRESTIGE`), every number line in a `named` set.
+	modifiers: boolean?,
+	// Where its picture is: the first rule that names a file in a root (or
+	// the game's folder) is the entry's `image` (std/images.cluau converts it).
+	icon: { IconRule }?,
+	search: number?,
+}
+
+// A picture's rule: the value at `field` (a path into the block, as a fact's)
+// is a file in `folder`, or a whole path when it has a folder of its own
+// (`gfx/...`); or `file`, a path with `{key}` the statement's key. A value
+// that is a block (a trait's `first_valid`) gives its first `.dds`. `size`,
+// `frames` and `frame` are the picture's query (std/images.cluau).
+export type IconRule = { field: string?, folder: string?, file: string?, size: number?, frames: number?, frame: number? }
+
+// What `project:paradox` reads: the mod folders, the language, the game's
+// preset, more sets, and which keys become entries.
+export type Spec = {
+	roots: { string },               // mod folders, in load order
+	language: string?,               // default "english"
+	game: string?,                   // a preset's sets (default "ck3"; "" for none)
+	sets: { Set }?,                  // more sets, or a preset's replaced (by kind)
+	only: { string }?,               // the kinds kept (default: every set's)
+	keys: string?,                   // a Lua pattern a key must match somewhere (`^mymod_`, `mymod_`)
+	base: string?,                   // the game's folder: its localisation, for lookups only
+	baseCache: string?,              // the game's texts the entries use, kept (a JSON file) for a build without the game
+	images: types.ImageOptions?,     // the project's `images` (std/images.cluau): where a game not installed has its pictures
+	vocabulary: boolean?,            // register the kinds and index pages (default true)
+	scriptLines: number?,            // a modding entry's script shown up to this many lines (default 60)
+	references: number?,             // the "Refers to" list's length (default 40; 0 for none)
+	plugin: string?,
+}
+
+const M = {}
+
+local function fact(label: string, p: string, flag: boolean?, suffix: string?, names: { string }?): Fact {
+	return { label = label, path = p, flag = flag, suffix = suffix, names = names }
+}
+
+const costs = { fact("Gold", "cost.gold"), fact("Prestige", "cost.prestige"), fact("Piety", "cost.piety") }
+
+local function with(list: { Fact }, more: { Fact }): { Fact } {
+	const out = table.clone(more)
+	for (_, f in ipairs(list)) {
+		table.insert(out, f)
+	}
+	return out
+}
+
+// Crusader Kings III (1.21): the folders, the localisation keys the game
+// reads each kind's name and description from, and the facts worth a row.
+M.presets = {
+	ck3 = {
+		{ kind = "decision", label = "Decision", folder = "common/decisions/**/*.txt", search = 240,
+			tooltipField = "selection_tooltip", effects = { "effect" },
+			requires = { "is_shown", "is_valid", "is_valid_showing_failures_only" },
+			name = { "{key}" }, desc = { "{key}_desc", "{key}_tooltip" },
+			facts = with(costs, { fact("Group", "decision_group_type", true), fact("Cooldown", "cooldown") }) },
+		{ kind = "interaction", label = "Interaction", folder = "common/character_interactions/**/*.txt", search = 240,
+			effects = { "on_accept" }, requires = { "is_shown", "is_valid", "is_valid_showing_failures_only" },
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = with(costs, { fact("Category", "category", true), fact("Cooldown", "cooldown"),
+				fact("Cooldown against a recipient", "cooldown_against_recipient") }) },
+		{ kind = "scheme", label = "Scheme", folder = "common/schemes/scheme_types/**/*.txt", search = 220,
+			requires = { "allow", "valid" },
+			name = { "{key}" }, desc = { "{key}_desc_general", "{key}_desc" },
+			facts = { fact("Category", "category", true), fact("Skill", "skill"), fact("Cooldown", "cooldown") } },
+		{ kind = "activity", label = "Activity", plural = "Activities", folder = "common/activities/activity_types/**/*.txt", search = 240,
+			requires = { "is_shown", "can_start", "can_start_showing_failures_only" },
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = with(costs, { fact("Cooldown", "cooldown") }) },
+		{ kind = "situation", label = "Situation", folder = "common/situation/situations/**/*.txt", search = 240,
+			name = { "situation_{key}", "{key}" }, desc = { "situation_{key}_desc", "{key}_desc" } },
+		{ kind = "struggle", label = "Struggle", folder = "common/struggle/struggles/**/*.txt", search = 240,
+			name = { "{key}" }, desc = { "{key}_desc" } },
+		{ kind = "casus-belli", label = "Casus belli", plural = "Casus belli", folder = "common/casus_belli_types/**/*.txt", search = 220,
+			requires = { "allowed_for_character", "valid_to_start" },
+			name = { "{key}" }, desc = { "{key}_desc", "{key}_victory_desc" },
+			facts = { fact("Group", "group", true), fact("Gold", "cost.gold"), fact("Prestige", "cost.prestige"),
+				fact("Piety", "cost.piety") } },
+		{ kind = "building", label = "Building", folder = "common/buildings/**/*.txt", modifiers = true, search = 220,
+			name = { "building_type_{key}", "building_{key}", "{key}" }, desc = { "building_type_{key}_desc", "building_{key}_desc", "{key}_desc" },
+			facts = { fact("Type", "type", true), fact("Gold", "cost_gold"), fact("Gold", "cost.gold"), fact("Piety", "cost.piety"),
+				fact("Prestige", "cost.prestige"), fact("Built in", "construction_time", false, " days"), fact("Next level", "next_building") } },
+		{ kind = "district", label = "District", folder = "common/districts/**/*.txt", modifiers = true, search = 220,
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = { fact("Type", "type", true), fact("Main building", "primary_building") } },
+		{ kind = "trait", label = "Trait", folder = "common/traits/**/*.txt", modifiers = true, search = 230,
+			nameField = "name", descField = "desc",
+			name = { "trait_{key}", "{key}" }, desc = { "trait_{key}_desc", "{key}_desc" },
+			facts = { fact("Category", "category", true), fact("Group", "group"), fact("Level", "level") } },
+		{ kind = "men-at-arms", label = "Men-at-arms", plural = "Men-at-arms", folder = "common/men_at_arms_types/**/*.txt", search = 210,
+			name = { "{key}" }, desc = { "{key}_flavor", "{key}_desc" },
+			facts = { fact("Type", "type", true), fact("Damage", "damage"), fact("Toughness", "toughness"),
+				fact("Pursuit", "pursuit"), fact("Screen", "screen"), fact("Cost", "buy_cost.gold", false, " gold"),
+				fact("Stack", "stack") } },
+		{ kind = "tradition", label = "Tradition", folder = "common/culture/traditions/**/*.txt", modifiers = true, search = 210,
+			name = { "{key}_name", "{key}" }, desc = { "{key}_desc" },
+			facts = { fact("Category", "category", true) } },
+		{ kind = "law", label = "Law", folder = "common/laws/**/*.txt", search = 200,
+			name = { "{key}" }, desc = { "{key}_desc", "{key}_effects" },
+			facts = { fact("Group", "law_group_type", true) } },
+		{ kind = "court-position", label = "Court position", folder = "common/court_positions/types/**/*.txt", search = 200,
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = { fact("Category", "category", true), fact("Skill", "skill") } },
+		{ kind = "lifestyle", label = "Lifestyle", folder = "common/lifestyles/**/*.txt", search = 210,
+			name = { "{key}_name", "{key}" }, desc = { "{key}_desc" } },
+		{ kind = "perk", label = "Perk", folder = "common/lifestyle_perks/**/*.txt", modifiers = true, search = 210,
+			name = { "{key}_name", "{key}" }, desc = { "{key}_effect", "{key}_desc" },
+			facts = { fact("Tree", "tree", true, nil, { "{value}_name" }), fact("Lifestyle", "lifestyle") } },
+		{ kind = "focus", label = "Focus", plural = "Focuses", folder = "common/focuses/**/*.txt", search = 200,
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = { fact("Lifestyle", "lifestyle", true) } },
+		{ kind = "trade-good", label = "Trade good", folder = "common/trade/trade_good_types/**/*.txt", search = 200,
+			name = { "{key}" }, desc = { "{key}_desc" },
+			facts = { fact("Category", "category", true) } },
+		{ kind = "modifier", label = "Modifier", folder = "common/modifiers/**/*.txt", search = 150,
+			name = { "{key}" }, desc = { "{key}_desc" }, named = true, modifiers = true },
+		{ kind = "event", label = "Event", folder = "events/**/*.txt", search = 120, events = true, choices = true,
+			nameField = "title", descField = "desc",
+			facts = { fact("Type", "type"), fact("Theme", "theme") } },
+		{ kind = "scripted-effect", label = "Scripted effect", folder = "common/scripted_effects/**/*.txt", search = 100, modding = true },
+		{ kind = "scripted-trigger", label = "Scripted trigger", folder = "common/scripted_triggers/**/*.txt", search = 100, modding = true },
+		{ kind = "script-value", label = "Script value", folder = "common/script_values/**/*.txt", search = 100, modding = true },
+		{ kind = "on-action", label = "On-action", folder = "common/on_action/**/*.txt", search = 100, modding = true },
+	},
+}
+
+// Crusader Kings III's pictures: where the game looks for each kind's icon
+// or illustration.
+const gfx = "gfx/interface/icons/"
+const ck3Icons: { [string]: { IconRule } } = {
+	decision = { { field = "picture.reference", size = 640 }, { field = "picture", size = 640 } },
+	interaction = { { field = "icon", folder = gfx .. "character_interactions" } },
+	scheme = { { field = "icon", folder = gfx .. "scheme_types" } },
+	activity = { { file = gfx .. "activities/{key}.dds" }, { file = gfx .. "activity_types/{key}.dds" } },
+	situation = { { file = gfx .. "situation_types/{key}.dds" } },
+	struggle = { { file = gfx .. "struggle_types/{key}.dds" } },
+	["casus-belli"] = { { field = "icon", folder = gfx .. "casus_bellis" } },
+	building = { { field = "type_icon", folder = gfx .. "building_types" } },
+	district = { { file = gfx .. "district_types_icons/{key}.dds" } },
+	trait = { { field = "icon", folder = gfx .. "traits" }, { file = gfx .. "traits/{key}.dds" } },
+	["men-at-arms"] = { { field = "icon", folder = gfx .. "regimenttypes" }, { file = gfx .. "regimenttypes/{key}.dds" },
+		{ field = "type", folder = gfx .. "regimenttypes" } },
+	["court-position"] = { { file = gfx .. "court_position_types/{key}.dds" } },
+	lifestyle = { { file = gfx .. "lifestyles/{key}.dds" } },
+	perk = { { field = "icon", folder = gfx .. "lifestyles_perks" } },
+	focus = { { field = "icon", folder = gfx .. "focuses" }, { file = gfx .. "focuses/{key}.dds" } },
+	["trade-good"] = { { file = gfx .. "trade/trade_goods/{key}.dds" } },
+	modifier = { { field = "icon", folder = gfx .. "modifiers" } },
+}
+for (_, s in ipairs(M.presets.ck3)) {
+	s.icon = ck3Icons[s.kind]
+}
+
+// ---- reading ----
+
+type Node = {
+	key: string?, op: string?, value: string?, quoted: boolean?,
+	line: number, endLine: number, comment: string?, children: { Node }?,
+}
+
+local function child(node: Node, key: string): Node? {
+	for (_, c in ipairs(node.children || {})) {
+		if (c.key == key) {
+			return c
+		}
+	}
+	return nil
+}
+
+local function at(node: Node, p: string): Node? {
+	let here: Node? = node
+	for (part in string.gmatch(p, "[^%.]+")) {
+		if (here == nil) {
+			return nil
+		}
+		here = child(here :: Node, part)
+	}
+	return here
+}
+
+// The `desc = key` lines under a block: the first at its top (`fallback`),
+// the first anywhere (`any`).
+local function descsUnder(node: Node, depth: number, found: { fallback: string?, any: string? }) {
+	for (_, c in ipairs(node.children || {})) {
+		if (c.key == "desc" && c.children == nil) {
+			found.any = found.any || c.value
+			if (depth <= 1) {
+				found.fallback = found.fallback || c.value
+			}
+		} else if (c.children != nil) {
+			descsUnder(c, depth + 1, found)
+		}
+	}
+}
+
+// A block choosing among localisation keys (`first_valid`, `triggered_desc`):
+// its plain `desc = key` (the fallback), else the first `desc` in it.
+local function firstDesc(node: Node): string? {
+	const found: { fallback: string?, any: string? } = {}
+	descsUnder(node, 0, found)
+	return found.fallback || found.any
+}
+
+// A root's files under a glob, by their path inside the root.
+local function filesOf(root: string, glob: string): { [string]: string } {
+	const out: { [string]: string } = {}
+	const prefix = root .. "/"
+	for (_, file in ipairs(fs.glob(prefix .. glob))) {
+		if (fs.isFile(file)) {
+			out[string.sub(file, #prefix + 1)] = file
+		}
+	}
+	return out
+}
+
+// Every root's files under a glob, a later root's file replacing an earlier
+// one's at the same path; in the order the game reads them (by path).
+local function merged(roots: { string }, glob: string): { { rel: string, file: string, root: string } } {
+	const byRel: { [string]: { rel: string, file: string, root: string } } = {}
+	for (_, root in ipairs(roots)) {
+		for (rel, file in pairs(filesOf(root, glob))) {
+			byRel[rel] = { rel = rel, file = file, root = root }
+		}
+	}
+	const out = {}
+	for (_, f in pairs(byRel)) {
+		table.insert(out, f)
+	}
+	table.sort(out, function(a, b) { return a.rel < b.rel })
+	return out
+}
+
+// The localisation of one language: key -> text.
+// `quiet`: a folder whose problems are not ours (the game's own).
+local function readTexts(dirs: { string }, quiet: string?, language: string, warnings: { string }): { [string]: string } {
+	const texts: { [string]: string } = {}
+	const later: { { string } } = {}
+	for (_, dir in ipairs(dirs)) {
+		const files = filesOf(dir, "localization/**/*.yml")
+		const names = {}
+		for (rel, _ in pairs(files)) {
+			table.insert(names, rel)
+		}
+		table.sort(names)
+		for (_, rel in ipairs(names)) {
+			const file = files[rel]
+			const loc, problems = native.parseLocalisation(fs.read(file))
+			if (loc.language == language) {
+				const replacing = string.find("/" .. rel, "/replace/", 1, true) != nil
+				for (_, e in ipairs(loc.entries)) {
+					if (replacing) {
+						table.insert(later, { e.key, e.text })
+					} else {
+						texts[e.key] = e.text
+					}
+				}
+				if (dir != quiet) {
+					for (_, w in ipairs(problems)) {
+						table.insert(warnings, `{file}:{w.line}: {w.message}`)
+					}
+				}
+			}
+		}
+	}
+	for (_, kv in ipairs(later)) {
+		texts[kv[1]] = kv[2]
+	}
+	return texts
+}
+
+local function humanise(key: string): string {
+	const words = string.gsub(key, "_", " ")
+	return (string.upper(string.sub(words, 1, 1)) .. string.sub(words, 2))
+}
+
+// A text without its first sentence (the brief, which a page shows above
+// the body).
+local function afterBrief(text: string, brief: string): string {
+	if (brief != "" && util.startsWith(text, brief)) {
+		return util.trim(string.sub(text, #brief + 1))
+	}
+	return text
+}
+
+// A script value as a text may cite it (`ScriptValue('x_cost')`): its number
+// when it is one, or a block that is one number and nothing that depends on
+// who asks (`{ value = 60 }`, rounded or clamped); "60 (base)" when the
+// block only scales that number (`multiply = x_cost_factor`); nothing when it
+// adds, counts or chooses.
+local function valueReading(node: Node): string? {
+	const number = "^%-?[%d%.]+$"
+	if (node.children == nil) {
+		const v = node.value || ""
+		return string.find(v, number) != nil && v || nil
+	}
+	const kids = node.children :: { Node }
+	if (#kids == 0 || kids[1].key != "value" || kids[1].children != nil || string.find(kids[1].value || "", number) == nil) {
+		return nil
+	}
+	let scaled = false
+	for (i = 2, #kids) {
+		const k = kids[i].key || ""
+		if (kids[i].children != nil) {
+			return nil
+		}
+		if (k == "multiply" || k == "divide") {
+			scaled = true
+		} else if (k == "min" || k == "max") {
+			if (string.find(kids[i].value || "", number) == nil) {
+				return nil
+			}
+		} else if (k != "ceiling" && k != "floor" && k != "round") {
+			return nil
+		}
+	}
+	const n = kids[1].value :: string
+	return scaled && `{n} (base)` || n
+}
+
+// ---- the mods as read ----
+
+// A definition: a statement of a set's folder that becomes an entry.
+type Found = {
+	set: Set, key: string, node: Node,
+	file: string, rel: string, root: string, // its file, that file's path in its root, the root
+	lines: { string },                       // the file's lines
+	replaced: boolean?,                      // a later definition of the same kind and key took its place
+}
+
+// The mods as read (`open`): every definition, the localisation, where the
+// game's files are. `entries` makes the entries; the rest answers a
+// project's own producer, which asks what the mods define instead of
+// reading them a second time (`project:paradox` returns the way to it).
+export type Game = {
+	spec: Spec,
+	sets: { Set },
+	// Every definition in the order read, a key defined again once (its last).
+	found: { Found },
+	// "<kind>:<key>" -> its definition.
+	where: { [string]: Found },
+	// A key -> the ids of the definitions under it (a key may be of two kinds).
+	byKey: { [string]: { string } },
+	// A modding key (a scripted effect, a script value...) -> its kind.
+	modding: { [string]: string },
+	// A script value that is a plain number -> the number.
+	numbers: { [string]: string },
+	// The localisation: the mods' texts, the game's behind them, and
+	// `script_value:<key>` for what a text citing a script value shows.
+	texts: { [string]: string },
+	// The game's texts the mods' texts used, and whether `baseCache` lacks any.
+	usedBase: { [string]: string },
+	baseDirty: boolean,
+	// The game's folder is there (else its cache stands in).
+	haveBase: boolean,
+	// Where a game file is looked for: the roots, last first, then the game.
+	lookIn: { string },
+	located: { [string]: string },
+
+	// Every definition as an entry.
+	entries: (self: Game) -> { Entry },
+	// Whether the mods define `key` as a `kind` that has an entry (a link to
+	// `<kind>:<key>` resolves).
+	has: (self: Game, kind: string, key: string) -> boolean,
+	// Its name as its entry shows it; nil when the mods do not define it.
+	name: (self: Game, kind: string, key: string) -> string?,
+	// Its picture, as an entry's `image`; nil when it has none.
+	picture: (self: Game, kind: string, key: string) -> string?,
+	// A localisation key's text as Markdown; nil when no file has it.
+	text: (self: Game, key: string) -> string?,
+	// A game file (`gfx/interface/icons/x.dds`) where the game would take it
+	// from, with `query` (a picture's, std/images.cluau) after it; nil when
+	// neither a root nor the game has it.
+	file: (self: Game, rel: string, query: string?) -> string?,
+}
+
+const GameMethods = {}
+
+// The spec's sets: the game's preset, a set of the spec's replacing the
+// preset's of its kind or added after them, and only the kinds kept.
+local function setsOf(spec: Spec): { Set } {
+	const game = spec.game == nil && "ck3" || spec.game :: string
+	const sets: { Set } = {}
+	const byKind: { [string]: number } = {}
+	if (game != "") {
+		const preset = M.presets[game]
+		if (preset == nil) {
+			error(`paradox: no preset for the game "{game}"`)
+		}
+		for (_, s in ipairs(preset)) {
+			table.insert(sets, s)
+			byKind[s.kind] = #sets
+		}
+	}
+	for (_, s in ipairs(spec.sets || {})) {
+		const i = byKind[s.kind]
+		if (i != nil) {
+			sets[i] = s
+		} else {
+			table.insert(sets, s)
+			byKind[s.kind] = #sets
+		}
+	}
+	if (spec.only == nil) {
+		return sets
+	}
+	const keep: { [string]: boolean } = {}
+	for (_, k in ipairs(spec.only :: { string })) {
+		keep[k] = true
+	}
+	const kept: { Set } = {}
+	for (_, s in ipairs(sets)) {
+		if (keep[s.kind]) {
+			table.insert(kept, s)
+		}
+	}
+	return kept
+}
+
+// The game's own texts: read from its folder, or the ones an earlier build
+// kept in `baseCache`, which stands in for the folder where the game is not
+// installed (a build in CI). With neither the mods still read, their texts
+// poorer, and a warning says so.
+local function baseTexts(spec: Spec, language: string, warnings: { string }): ({ [string]: string }, boolean) {
+	if (spec.base != nil && fs.exists(spec.base :: string)) {
+		return readTexts({ spec.base :: string }, spec.base, language, warnings), true
+	}
+	if (spec.baseCache != nil && fs.isFile(spec.baseCache :: string)) {
+		return json.decode(fs.read(spec.baseCache :: string)) :: { [string]: string }, false
+	}
+	if (spec.base != nil) {
+		table.insert(warnings, `paradox: the game's folder {spec.base} is not there: game concepts and modifier names are left as their keys`)
+	}
+	return {}, false
+}
+
+// Every set's statements that become entries: each root's files in the
+// game's order, a key defined again taking the earlier definition's place
+// (it is listed where the last one is).
+local function collect(spec: Spec, sets: { Set }, warnings: { string }): ({ Found }, { [string]: Found }) {
+	const keyPattern = spec.keys
+	const all: { Found } = {}
+	const where: { [string]: Found } = {}
+	for (_, set in ipairs(sets)) {
+		for (_, f in ipairs(merged(spec.roots, set.folder))) {
+			const text = fs.read(f.file)
+			const nodes, problems = native.parseParadox(text)
+			for (_, w in ipairs(problems)) {
+				table.insert(warnings, `{f.file}:{w.line}: {w.message}`)
+			}
+			const lines = util.lines(text)
+			if (#lines > 0 && util.startsWith(lines[1], "\u{FEFF}")) {
+				lines[1] = string.sub(lines[1], 4)
+			}
+			let namespace = ""
+			for (_, node in ipairs(nodes)) {
+				const key = node.key || ""
+				if (set.events && key == "namespace") {
+					namespace = node.value || ""
+					continue
+				}
+				// A block, or (a script value) a plain value: `x = 100`.
+				if (key == "" || string.sub(key, 1, 1) == "@" || (node.children == nil && !(set.modding && node.value != nil))) {
+					continue
+				}
+				if (set.events && (namespace == "" || !util.startsWith(key, namespace .. "."))) {
+					continue
+				}
+				if (keyPattern != nil && string.find(key, keyPattern :: string) == nil) {
+					continue
+				}
+				const one: Found = { set = set, key = key, node = node, file = f.file, rel = f.rel, root = f.root, lines = lines }
+				const id = `{set.kind}:{key}`
+				if (where[id] != nil) {
+					where[id].replaced = true
+				}
+				where[id] = one
+				table.insert(all, one)
+			}
+		}
+	}
+	const found: { Found } = {}
+	for (_, f in ipairs(all)) {
+		if (!f.replaced) {
+			table.insert(found, f)
+		}
+	}
+	return found, where
+}
+
+// The mods read: their localisation and every definition of the spec's
+// sets. What a file has wrong is added to `warnings`; a root that is not
+// there is an error.
+function M.open(spec: Spec, warnings: { string }): Game {
+	const language = spec.language || "english"
+	const sets = setsOf(spec)
+	for (_, r in ipairs(spec.roots)) {
+		if (!fs.exists(r)) {
+			error(`paradox: no mod folder {r}`)
+		}
+	}
+	const base, haveBase = baseTexts(spec, language, warnings)
+	const g = {
+		spec = spec,
+		sets = sets,
+		found = {},
+		where = {},
+		byKey = {},
+		modding = {},
+		numbers = {},
+		texts = readTexts(spec.roots, nil, language, warnings),
+		usedBase = {},
+		baseDirty = true,
+		haveBase = haveBase,
+		lookIn = {},
+		located = {},
+	}
+	setmetatable(g, { __index = GameMethods })
+	const game = (g :: any) :: Game // allow-any: the methods arrive through the metatable
+	// A text the mods lack is the game's, and is noted as used.
+	setmetatable(game.texts, { __index = function(_: any, key: string): string? { // allow-any: the table itself
+		const t = base[key]
+		if (t != nil && game.usedBase[key] == nil) {
+			game.usedBase[key] = t
+			game.baseDirty = true
+		}
+		return t
+	} })
+	for (i = #spec.roots, 1, -1) {
+		table.insert(game.lookIn, spec.roots[i])
+	}
+	if (spec.base != nil) {
+		table.insert(game.lookIn, spec.base :: string)
+	}
+	game.found, game.where = collect(spec, sets, warnings)
+	for (_, f in ipairs(game.found)) {
+		const ids = game.byKey[f.key] || {}
+		table.insert(ids, `{f.set.kind}:{f.key}`)
+		game.byKey[f.key] = ids
+		if (f.set.modding) {
+			game.modding[f.key] = f.set.kind
+			// What a text citing the script value shows for it.
+			const reading = valueReading(f.node)
+			if (reading != nil) {
+				game.texts[`script_value:{f.key}`] = reading :: string
+				if (f.node.children == nil) {
+					game.numbers[f.key] = reading :: string
+				}
+			}
+		}
+	}
+	return game
+}
+
+// ---- what a definition says ----
+
+// A localisation key's text as Markdown; nil when no file has it, or it
+// says nothing.
+local function textOf(game: Game, key: string?): string? {
+	if (key == nil || key == "") {
+		return nil
+	}
+	const t = game.texts[key :: string]
+	if (t == nil) {
+		return nil
+	}
+	const md = util.trim(native.gameText(t :: string, game.texts))
+	return md != "" && md || nil
+}
+
+// A field naming a key (`title = x`), or a block choosing among keys (the
+// first plain `desc = x` in it, else the first anywhere).
+local function fieldKey(node: Node, field: string?): string? {
+	if (field == nil) {
+		return nil
+	}
+	const f = child(node, field :: string)
+	if (f == nil) {
+		return nil
+	}
+	if (f.children == nil) {
+		return f.value
+	}
+	return firstDesc(f :: Node)
+}
+
+// The first of the patterns (`{key}_desc`) the localisation has: its text
+// and its key.
+local function pick(game: Game, patterns: { string }?, key: string): (string?, string?) {
+	for (_, p in ipairs(patterns || {})) {
+		const k = util.replaceAll(p, "{key}", key)
+		const t = textOf(game, k)
+		if (t != nil) {
+			return t, k
+		}
+	}
+	return nil, nil
+}
+
+// A game thing's in-game name: the key its statement names (`nameField`),
+// else the first of the set's patterns; nil when the localisation names it
+// nowhere.
+local function nameOf(game: Game, f: Found): string? {
+	const named = textOf(game, fieldKey(f.node, f.set.nameField))
+	if (named != nil) {
+		return named
+	}
+	return (pick(game, f.set.name, f.key))
+}
+
+// Whether a definition has an entry: every one but a `named` set's with no
+// name (a modifier the player never sees).
+local function listed(game: Game, f: Found): boolean {
+	return f.set.modding == true || f.set.named != true || nameOf(game, f) != nil
+}
+
+// The name an entry goes by: a modding thing's key; a game thing's name,
+// else an event's key (a hidden event has no title), else the key in words.
+local function shownName(game: Game, f: Found): string {
+	if (f.set.modding) {
+		return f.key
+	}
+	return nameOf(game, f) || (f.set.events && f.key || humanise(f.key))
+}
+
+// Text as a table's cell: on one line, a bar escaped (a doc link's own bar,
+// `[[id|label]]`, is the link's and stays).
+local function cell(text: string): string {
+	const links: { string } = {}
+	let s = string.gsub(text, "%[%[.-%]%]", function(l: string): string {
+		table.insert(links, l)
+		return `\1{#links}\1`
+	})
+	s = string.gsub(string.gsub(s, "|", "\\|"), "%s*\n%s*", " ")
+	return (string.gsub(s, "\1(%d+)\1", function(n: string): string {
+		return links[tonumber(n) :: number]
+	}))
+}
+
+// A fact's value in words: a duration, a script value's number, a link to
+// what another set defines, the localisation's name for it, the key itself.
+local function factText(game: Game, node: Node, names: { string }?): string? {
+	if (node.children != nil) {
+		const kids = node.children :: { Node }
+		if (#kids == 1 && kids[1].value != nil) {
+			const unit = kids[1].key || ""
+			if (unit == "years" || unit == "months" || unit == "weeks" || unit == "days") {
+				const n = kids[1].value :: string
+				return n == "1" && `1 {string.sub(unit, 1, #unit - 1)}` || `{n} {unit}`
+			}
+			if (unit == "value") {
+				return kids[1].value
+			}
+		}
+		return "varies"
+	}
+	const v = node.value || ""
+	if (v == "") {
+		return nil
+	}
+	if (game.numbers[v] != nil) {
+		return game.numbers[v]
+	}
+	if (game.modding[v] != nil) {
+		return `[[{game.modding[v]}:{v}]]`
+	}
+	for (_, s in ipairs(game.sets)) {
+		if (!s.modding && game.where[`{s.kind}:{v}`] != nil) {
+			return `[[{s.kind}:{v}]]`
+		}
+	}
+	for (_, p in ipairs(names || {})) {
+		const named = textOf(game, util.replaceAll(p, "{value}", v))
+		if (named != nil) {
+			return named
+		}
+	}
+	const t = textOf(game, v)
+	if (t != nil) {
+		return t
+	}
+	if (string.find(v, "^[%-%d%.]+$") != nil || string.find(v, "_", 1, true) == nil) {
+		return humanise(v)
+	}
+	return `\`{v}\``
+}
+
+// The `custom_tooltip` / `custom_description` lines under a block, in
+// order, each once; `hidden_effect`, `limit` and `trigger` blocks are not
+// walked into (the game shows nothing of them).
+local function tooltipsUnder(game: Game, node: Node, lines: { string }, seen: { [string]: boolean }) {
+	for (_, c in ipairs(node.children || {})) {
+		const k = c.key || ""
+		if (k == "custom_tooltip" || k == "custom_description") {
+			let key = c.value
+			if (c.children != nil) {
+				const text = child(c, "text")
+				key = text != nil && (text :: Node).value || nil
+			}
+			const t = textOf(game, key)
+			if (t != nil && !seen[t :: string]) {
+				seen[t :: string] = true
+				table.insert(lines, (string.gsub(t :: string, "\n+", " ")))
+			}
+		} else if (c.children != nil && k != "hidden_effect" && k != "limit" && k != "trigger") {
+			tooltipsUnder(game, c, lines, seen)
+		}
+	}
+}
+
+// What a player is shown from the blocks at `paths` of a statement (its
+// `effect`, its `is_valid`).
+local function shownLines(game: Game, node: Node, paths: { string }?): { string } {
+	const lines: { string } = {}
+	const seen: { [string]: boolean } = {}
+	for (_, p in ipairs(paths || {})) {
+		const n = at(node, p)
+		if (n != nil) {
+			tooltipsUnder(game, n :: Node, lines, seen)
+		}
+	}
+	return lines
+}
+
+// A modifier line's row: the name the localisation gives the modifier (the
+// key as code in a set where `all` lines count), and its number signed, a
+// `_mult` as a percentage.
+type ModifierRow = { label: string, shown: string }
+
+local function modifierRowsOf(game: Game, node: Node, all: boolean, rows: { ModifierRow }) {
+	for (_, c in ipairs(node.children || {})) {
+		const k = c.key || ""
+		const v = c.value || ""
+		if (k != "" && c.children == nil && string.find(v, "^%-?[%d%.]+$") != nil) {
+			const label = textOf(game, "MOD_" .. string.upper(k))
+			if (label != nil || all) {
+				const n = tonumber(v) :: number
+				let shown = v
+				if (util.endsWith(k, "_mult")) {
+					shown = string.format("%+g%%", n * 100)
+				} else if (n > 0) {
+					shown = "+" .. v
+				}
+				table.insert(rows, { label = label || `\`{k}\``, shown = shown })
+			}
+		}
+	}
+}
+
+// The modifier lines of a statement and of its `*_modifier` blocks.
+local function modifierRows(game: Game, node: Node, all: boolean): { ModifierRow } {
+	const rows: { ModifierRow } = {}
+	modifierRowsOf(game, node, all, rows)
+	for (_, c in ipairs(node.children || {})) {
+		if (c.children != nil && util.endsWith(c.key || "", "_modifier")) {
+			modifierRowsOf(game, c, all, rows)
+		}
+	}
+	return rows
+}
+
+// Every word of a block that is another definition's key, into `list`.
+local function namedUnder(game: Game, node: Node, list: { string }, seen: { [string]: boolean }) {
+	const note = function(word: string?) {
+		for (_, id in ipairs(word != nil && game.byKey[word :: string] || {})) {
+			if (!seen[id]) {
+				seen[id] = true
+				table.insert(list, id)
+			}
+		}
+	}
+	for (_, c in ipairs(node.children || {})) {
+		note(c.key)
+		if (!c.quoted) {
+			note(c.value)
+		}
+		if (c.children != nil) {
+			namedUnder(game, c, list, seen)
+		}
+	}
+}
+
+// What a definition's script names of the others: a scripted effect or
+// trigger called (a key), a trait given, a modifier added, a value read,
+// an event fired (a value), in the order it names them. The pages that
+// name an entry are its "Linked from", so this is both directions.
+local function refersTo(game: Game, f: Found): { string } {
+	const list: { string } = {}
+	namedUnder(game, f.node, list, { [`{f.set.kind}:{f.key}`] = true })
+	return list
+}
+
+// The "Refers to" line of an entry ("" when its script names no other, or
+// the spec asks for none).
+local function refersLine(game: Game, f: Found): string {
+	const most = game.spec.references || 40
+	if (most <= 0) {
+		return ""
+	}
+	const refs = refersTo(game, f)
+	if (#refs == 0) {
+		return ""
+	}
+	const shown: { string } = {}
+	for (i = 1, math.min(#refs, most)) {
+		table.insert(shown, `[[{refs[i]}]]`)
+	}
+	const more = #refs > most && ` and {#refs - most} more` || ""
+	return `**Refers to:** {table.concat(shown, ", ")}{more}.`
+}
+
+// ---- pictures ----
+
+// A game file's path in the last root that has it, else in the game's
+// folder; with the game not installed, the game's path all the same when an
+// earlier build cached the picture `rel` and `query` make.
+local function locate(game: Game, rel: string, query: string): string? {
+	const spec = game.spec
+	if (game.located[rel] == nil) {
+		game.located[rel] = ""
+		for (_, dir in ipairs(game.lookIn)) {
+			if (fs.isFile(`{dir}/{rel}`)) {
+				game.located[rel] = `{dir}/{rel}`
+				break
+			}
+		}
+		if (game.located[rel] == "" && spec.base != nil && !game.haveBase
+			&& fs.isFile(images.target(`{spec.base}/{rel}{query}`, spec.images))) {
+			game.located[rel] = `{spec.base}/{rel}`
+		}
+	}
+	return game.located[rel] != "" && game.located[rel] || nil
+}
+
+// The first `.dds` a block names (a trait's `icon = { first_valid = { ... } }`).
+local function firstDds(node: Node): string? {
+	for (_, c in ipairs(node.children || {})) {
+		if (c.children == nil && c.value != nil && string.find(string.lower(c.value :: string), "%.dds$") != nil) {
+			return c.value
+		}
+		if (c.children != nil) {
+			const found = firstDds(c)
+			if (found != nil) {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+// The file an icon rule names for a definition; nil when the rule's field
+// is not there.
+local function ruleFile(rule: IconRule, f: Found): string? {
+	if (rule.file != nil) {
+		return util.replaceAll(rule.file :: string, "{key}", f.key)
+	}
+	if (rule.field == nil) {
+		return nil
+	}
+	const n = at(f.node, rule.field :: string)
+	if (n == nil) {
+		return nil
+	}
+	const v = (n :: Node).children != nil && firstDds(n :: Node) || (n :: Node).value
+	if (v == nil || v == "" || string.sub(v :: string, 1, 1) == "@") {
+		return nil
+	}
+	let value = v :: string
+	if (string.find(value, "%.%w+$") == nil) {
+		value = value .. ".dds"
+	}
+	return (util.startsWith(value, "gfx/") || rule.folder == nil) && value || `{rule.folder}/{value}`
+}
+
+// A rule's query: which frame of a strip, and the size to fit.
+local function ruleQuery(rule: IconRule): string {
+	const query: { string } = {}
+	if (rule.frames != nil) {
+		table.insert(query, `frames={rule.frames}&frame={rule.frame || 1}`)
+	}
+	if (rule.size != nil) {
+		table.insert(query, `size={rule.size}`)
+	}
+	return #query > 0 && ("?" .. table.concat(query, "&")) || ""
+}
+
+// A definition's picture: the first of its set's rules whose file is there.
+local function pictureOf(game: Game, f: Found): string? {
+	for (_, rule in ipairs(f.set.icon || {})) {
+		const rel = ruleFile(rule, f)
+		const query = ruleQuery(rule)
+		const found = rel != nil && locate(game, rel :: string, query) || nil
+		if (found != nil) {
+			return (found :: string) .. query
+		}
+	}
+	return nil
+}
+
+// ---- the entries ----
+
+// A modding thing's entry: its key, the comment above it (the first
+// sentence its brief), its parameters as a signature, its script.
+local function moddingEntry(game: Game, f: Found, e: Entry, parts: { string }) {
+	const node = f.node
+	const comment = util.trim(node.comment || "")
+	e.brief = comment != "" && native.firstSentence(comment) || ""
+	// A scripted effect or trigger with parameters: `$NAME$` in its block.
+	const params: { string } = {}
+	const seen: { [string]: boolean } = {}
+	for (i = node.line, node.endLine) {
+		for (p in string.gmatch(f.lines[i] || "", "%$([%u_][%u%d_]*)%$")) {
+			if (!seen[p]) {
+				seen[p] = true
+				table.insert(params, `{p} = …`)
+			}
+		}
+	}
+	if (#params > 0) {
+		e.signature = `{f.key} = \{ {table.concat(params, " ")} \}`
+	}
+	const rest = afterBrief(comment, e.brief :: string)
+	if (rest != "") {
+		table.insert(parts, rest)
+	}
+	const most = game.spec.scriptLines || 60
+	const code: { string } = {}
+	const last = math.min(node.endLine, node.line + most - 1)
+	for (i = node.line, last) {
+		table.insert(code, f.lines[i] || "")
+	}
+	if (node.endLine > last) {
+		table.insert(code, `# ... {node.endLine - last} more lines`)
+	}
+	table.insert(parts, "```pdx\n" .. table.concat(code, "\n") .. "\n```")
+	const refs = refersLine(game, f)
+	if (refs != "") {
+		table.insert(parts, refs)
+	}
+}
+
+// A game thing's facts as table rows, and the fact that groups it on an
+// index page as its first flag.
+local function factRows(game: Game, f: Found, flags: { string }): { string } {
+	const rows: { string } = {}
+	const done: { [string]: boolean } = {}
+	for (_, fa in ipairs(f.set.facts || {})) {
+		const n = at(f.node, fa.path)
+		const t = n != nil && !done[fa.label] && factText(game, n :: Node, fa.names) || nil
+		if (t != nil) {
+			done[fa.label] = true
+			table.insert(rows, `| **{fa.label}** | {cell((t :: string) .. (fa.suffix || ""))} |`)
+			if (fa.flag && #flags == 0) {
+				const word = string.gsub(t :: string, "%[%[[^:%]]+:([^%]]+)%]%]", "%1")
+				const code = string.match(word, "^`(.*)`$")
+				table.insert(flags, code != nil && humanise(code) || word)
+			}
+		}
+	}
+	return rows
+}
+
+// A game thing's entry: its in-game name, the game's own words for it (its
+// description, what it needs and does, an event's options), its facts and
+// modifier lines as tables, and for modders its key, file and comment.
+local function gameEntry(game: Game, f: Found, e: Entry, flags: { string }, parts: { string }) {
+	const set = f.set
+	const node = f.node
+	let desc: string? = textOf(game, fieldKey(node, set.descField))
+	if (desc == nil) {
+		desc = (pick(game, set.desc, f.key))
+	}
+	const tooltip = textOf(game, fieldKey(node, set.tooltipField))
+	if (desc == nil) {
+		e.brief = tooltip != nil && native.firstSentence(tooltip :: string) || ""
+	} else {
+		e.brief = native.firstSentence(desc :: string)
+		// The description whole, as the game shows it (a page whose text
+		// starts with its brief does not repeat the brief).
+		if (util.startsWith(desc :: string, e.brief :: string) && desc != e.brief) {
+			table.insert(parts, desc :: string)
+		} else {
+			const rest = afterBrief(desc :: string, e.brief :: string)
+			if (rest != "") {
+				table.insert(parts, rest)
+			}
+		}
+		// Then the tooltip, closed as a sentence.
+		if (tooltip != nil) {
+			const t = tooltip :: string
+			table.insert(parts, if (string.find(t, "[%.!%?%*]$") != nil) t else t .. ".")
+		}
+	}
+	const needs = shownLines(game, node, set.requires)
+	if (#needs > 0) {
+		table.insert(parts, "**Requirements**\n\n- " .. table.concat(needs, "\n- "))
+	}
+	const does = shownLines(game, node, set.effects)
+	if (#does > 0) {
+		table.insert(parts, "**Effects**\n\n- " .. table.concat(does, "\n- "))
+	}
+	if (set.choices) {
+		const options: { string } = {}
+		for (_, c in ipairs(node.children || {})) {
+			const label = c.key == "option" && c.children != nil && textOf(game, fieldKey(c, "name")) || nil
+			if (label != nil) {
+				table.insert(options, label :: string)
+			}
+		}
+		if (#options > 0) {
+			table.insert(parts, "**Options**\n\n- " .. table.concat(options, "\n- "))
+		}
+	}
+	const rows = factRows(game, f, flags)
+	// Its group on an index page: the fact flagged for it, an event's
+	// namespace, else "Other" (never the mod's folder).
+	if (#flags == 0) {
+		table.insert(flags, set.events && (string.match(f.key, "^(.*)%.[^%.]+$") || f.key) || "Other")
+	}
+	if (#rows > 0) {
+		table.insert(parts, "|  |  |\n|---|---|\n" .. table.concat(rows, "\n"))
+	}
+	if (set.modifiers) {
+		const effects = modifierRows(game, node, set.named == true)
+		if (#effects > 0) {
+			const lines: { string } = {}
+			for (_, row in ipairs(effects)) {
+				table.insert(lines, `| {cell(row.label)} | {row.shown} |`)
+			}
+			table.insert(parts, "| Effect |  |\n|---|---|\n" .. table.concat(lines, "\n"))
+			// No description: what it does is its brief ("+1 Monthly piety, +10% Monthly prestige").
+			if (e.brief == "") {
+				const said: { string } = {}
+				for (i = 1, math.min(#effects, 3)) {
+					table.insert(said, `{effects[i].shown} {effects[i].label}`)
+				}
+				e.brief = table.concat(said, ", ") .. (#effects > 3 && ", and more" || "") .. "."
+			}
+		}
+	}
+	// Its script, for modders, folded under the player's part: its key and
+	// file, the comment above it, what it refers to.
+	const fold: { string } = { `\`{f.key}\` in \`{f.rel}\` ({path.basename(path.absolute(f.root))}).` }
+	const comment = util.trim(node.comment || "")
+	if (comment != "") {
+		table.insert(fold, comment)
+	}
+	const refs = refersLine(game, f)
+	if (refs != "") {
+		table.insert(fold, refs)
+	}
+	table.insert(parts, "> [!NOTE]- For modders\n> " .. string.gsub(table.concat(fold, "\n\n"), "\n", "\n> "))
+}
+
+// A definition's entry.
+local function entryOf(game: Game, f: Found): Entry {
+	const flags: { string } = {}
+	const parts: { string } = {}
+	const e: Entry = { id = `{f.set.kind}:{f.key}`, kind = f.set.kind, name = shownName(game, f),
+		source = `{f.file}:{f.node.line}`, flags = flags, image = pictureOf(game, f) }
+	if ((game.spec.plugin || "") != "") {
+		e.plugin = game.spec.plugin
+	}
+	if (f.set.modding) {
+		moddingEntry(game, f, e, parts)
+		table.insert(flags, path.basename(path.absolute(f.root)))
+	} else {
+		gameEntry(game, f, e, flags, parts)
+	}
+	e.body = table.concat(parts, "\n\n") .. "\n"
+	return e
+}
+
+// The game's texts the mods' texts used, kept for a build without the game
+// (`baseCache`); written when the game is there and the file would change.
+local function keepBase(game: Game) {
+	const file = game.spec.baseCache
+	if (file == nil || !game.haveBase || !game.baseDirty) {
+		return
+	}
+	game.baseDirty = false
+	const keys: { string } = {}
+	for (k, _ in pairs(game.usedBase)) {
+		table.insert(keys, k)
+	}
+	table.sort(keys)
+	const lines: { string } = {}
+	for (_, k in ipairs(keys)) {
+		table.insert(lines, `\t{native.jsonString(k)}: {native.jsonString(game.usedBase[k])}`)
+	}
+	const text = "{\n" .. table.concat(lines, ",\n") .. "\n}\n"
+	if (!fs.isFile(file :: string) || fs.read(file :: string) != text) {
+		util.writeFile(file :: string, text)
+	}
+}
+
+function GameMethods.entries(self: Game): { Entry } {
+	const out: { Entry } = {}
+	for (_, f in ipairs(self.found)) {
+		if (listed(self, f)) {
+			table.insert(out, entryOf(self, f))
+		}
+	}
+	keepBase(self)
+	return out
+}
+
+function GameMethods.has(self: Game, kind: string, key: string): boolean {
+	const f = self.where[`{kind}:{key}`]
+	return f != nil && listed(self, f)
+}
+
+function GameMethods.name(self: Game, kind: string, key: string): string? {
+	const f = self.where[`{kind}:{key}`]
+	if (f == nil || !listed(self, f)) {
+		return nil
+	}
+	const name = shownName(self, f)
+	keepBase(self)
+	return name
+}
+
+function GameMethods.picture(self: Game, kind: string, key: string): string? {
+	const f = self.where[`{kind}:{key}`]
+	return f != nil && pictureOf(self, f) || nil
+}
+
+function GameMethods.text(self: Game, key: string): string? {
+	const t = textOf(self, key)
+	keepBase(self)
+	return t
+}
+
+function GameMethods.file(self: Game, rel: string, query: string?): string? {
+	const q = query != nil && query != "" && ("?" .. query) || ""
+	const found = locate(self, rel, q)
+	return found != nil && (found :: string) .. q || nil
+}
+
+// The mods' entries: `open`, then every definition as an entry.
+function M.read(spec: Spec, warnings: { string }): { Entry } {
+	return M.open(spec, warnings):entries()
+}
+
+// The kinds the sets make and an index page listing them: the game's things,
+// then the modding reference.
+function M.vocabulary(spec: Spec): ({ { [string]: any } }, { { [string]: any } }) { // allow-any: a kind's fields
+	const sets = setsOf(spec)
+	const kinds = {}
+	const content = {}
+	const reference = {}
+	const seen: { [string]: boolean } = {}
+	const link = { header = "Name", value = "link" }
+	const about = { header = "Description", value = "brief" }
+	for (_, s in ipairs(sets)) {
+		if (!seen[s.kind]) {
+			seen[s.kind] = true
+			const plural = s.plural || (s.label .. "s")
+			const folder = string.gsub(string.lower(plural), " ", "-")
+			table.insert(kinds, { id = s.kind, label = s.label, folder = folder, search = s.search || 150,
+				brief = "never", signature = s.modding && "" || nil })
+			if (s.modding) {
+				table.insert(reference, { heading = plural, select = { { kind = s.kind } }, columns = { link, about } })
+			} else {
+				const columns = { link, { header = "Group", value = "first-flag" }, about }
+				if (s.icon != nil) {
+					table.insert(columns, 1, { header = "", value = "image" })
+				}
+				table.insert(content, { heading = plural, select = { { kind = s.kind } }, columns = columns, sort = "first-flag" })
+			}
+		}
+	}
+	const indexes = {}
+	if (#content > 0) {
+		table.insert(indexes, { id = "index:game", title = "In the game",
+			intro = "Every decision, interaction, trait, building and other thing of the game the mods add, under its in-game name, read from the mods' script and localisation.",
+			blocks = content })
+	}
+	if (#reference > 0) {
+		table.insert(indexes, { id = "index:script", title = "Script reference",
+			intro = "The mods' scripted effects, triggers and values and their on_actions, documented by the comments above them.",
+			blocks = reference })
+	}
+	return kinds, indexes
+}
+
+return M

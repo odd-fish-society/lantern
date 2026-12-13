@@ -154,6 +154,16 @@ expect "$OUT/paradox-site/scripted-effects/x_bless_effect.html" '<span class="tk
 expect "$OUT/paradox-site/scripted-effects/x_bless_effect.html" '<strong>Manual</strong> (1)'
 expect "$OUT/paradox-site/traits/x_blessed.html" '<img src="../images/traits/x_blessed.png" alt="Blessed of the Stones" loading="lazy">'
 expect "$OUT/paradox-site/search.json" '"m":"images/traits/x_blessed.png"'
+# A catalogue a manual page embeds (![[index:shrine]]): the index's blocks in
+# place, each entry a pictured section whose heading links its page; the
+# index unlisted (its page is made, the sidebar does not list it).
+expect "$OUT/paradox-site/manual/catalogue.html" '<p>What the project wrote.</p>'
+expect "$OUT/paradox-site/manual/catalogue.html" '<h3 id="the-shrine"><a href="../notes/shrine.html">The shrine</a></h3>'
+grep -A2 -F '<section class="pictured">' "$OUT/paradox-site/manual/catalogue.html" | tr -d '\n' \
+	| grep -qF '<h3 id="the-shrine"><a href="../notes/shrine.html">The shrine</a></h3><p><img src="../images/traits/x_blessed.png" alt="The shrine" loading="lazy"></p>' \
+	|| fail "paradox render: the catalogue's entry is not a pictured section with its picture"
+[ -f "$OUT/paradox-site/index/shrine.html" ] || fail "paradox render: an unlisted index has no page"
+if grep -qF 'index/shrine.html' "$OUT/paradox-site/manual/catalogue.html"; then fail "paradox render: an unlisted index in the sidebar"; fi
 # Search: a brief as plain text (a link its target's name), a manual page's
 # headings for questions; the trail above an entry leads to its index's block.
 expect "$OUT/paradox-site/search.json" '"b":"The mods add Pray at the Shrine, which calls x_bless_effect'
@@ -165,6 +175,7 @@ expect "$OUT/paradox-site/index/game.html" '<a href="../index.html#reference">Re
 [ -f "$OUT/paradox-md/paradox/images/traits/x_blessed.png" ] || fail "paradox markdown: no picture"
 expect "$OUT/paradox-md/paradox/traits/x_blessed.md" '![Blessed of the Stones](/docs/paradox/images/traits/x_blessed.png)'
 expect "$OUT/paradox-md/paradox/manifest.json" '"image": "images/traits/x_blessed.png"'
+expect "$OUT/paradox-md/paradox/manual/catalogue.md" '### [The shrine](/docs/paradox/notes/shrine)'
 # The home page as cards (start, the sections with their descriptions, the
 # reference in groups), the section's description kept in the database, and
 # the breadcrumbs: a manual page's section, an entry's index page.

@@ -477,4 +477,109 @@ namespace lantern_doc_model_tests {
 		CHECK(pages[2]->Id == "page:a");
 	}
 
+
+	namespace {
+		// A bestiary: a catalogue index (only embedded) and a plain one.
+		const char* CatalogueVocabulary = R"({"kinds": [
+			{"id": "beast", "label": "Beast", "folder": "beasts"},
+			{"id": "lord", "label": "Beast-lord", "folder": "lords"},
+			{"id": "page", "label": "Page", "page": true}],
+		 "indexes": [
+			{"id": "index:bestiary", "title": "Bestiary", "listed": false, "intro": "Every beast.", "blocks": [
+				{"heading": "At a glance", "select": [{"kind": "beast"}, {"kind": "lord"}], "sort": "order",
+				 "columns": [{"header": "Beast", "value": "link"}, {"header": "Rank", "value": "flag-suffix", "prefix": "rank:"}]},
+				{"heading": "North", "intro": "Cold.", "layout": "sections", "sort": "order",
+				 "select": [{"kind": "beast", "flag": "world:north"}, {"kind": "lord", "flag": "world:north"}]},
+				{"heading": "South", "layout": "sections", "select": [{"kind": "beast", "flag": "world:south"}]}]},
+			{"id": "index:beasts", "title": "Beasts", "blocks": [
+				{"select": [{"kind": "beast"}], "columns": [{"header": "Name", "value": "link"}]}]}]})";
+
+		doc::Database Catalogue()
+		{
+			doc::DatabaseFile file;
+			file.Project = "zoo";
+			std::string error;
+			REQUIRE(doc::ReadVocabularyJson(CatalogueVocabulary, file.Vocab, error));
+			doc::Entry hare = Make("beast:hare", "beast", "Hare", "A hare.");
+			hare.Flags = { "rank:Dire", "world:north" };
+			hare.Order = 1;
+			doc::Entry ram = Make("beast:ram", "beast", "Ram", "A ram.");
+			ram.Flags = { "rank:Greater", "world:north" };
+			ram.Order = 2;
+			ram.Image = "images/ram.png";
+			ram.Body = "Lore.\n\n## Rewards\n\nA horn.\n\n```\n# not a heading\n```";
+			doc::Entry king = Make("lord:king", "lord", "King", "The king.");
+			king.Flags = { "world:north" };
+			king.Order = 3;
+			doc::Entry wolf = Make("beast:wolf", "beast", "Wolf", "A wolf.");
+			wolf.Flags = { "rank:Dire", "world:south" };
+			wolf.Order = 4;
+			doc::Entry page = Make("page:beasts/bestiary", "page", "Bestiary");
+			page.Section = "beasts";
+			page.Body = "Intro.\n\n![[index:bestiary]]\n\nAfter.\n\n```\n![[index:bestiary]]\n```\n\nSee ![[index:bestiary]] here.";
+			file.Entries = { hare, ram, king, wolf, page };
+			doc::Database db;
+			db.AddFile(std::move(file));
+			return db;
+		}
+	}
+
+	TEST_CASE("docs: a catalogue index shows each entry as a section, in its order, its headings below the section's")
+	{
+		const doc::Database db = Catalogue();
+		const std::string md = doc::IndexMarkdown("index:bestiary", db);
+		// A table block sorted by order, with a flag's value as a column.
+		CHECK(md.rfind("# Bestiary\n\nEvery beast.\n\n## At a glance\n\n| Beast | Rank |\n|---|---|\n"
+					   "| [[beast:hare|Hare]] | Dire |\n| [[beast:ram|Ram]] | Greater |\n| [[lord:king|King]] |  |\n| [[beast:wolf|Wolf]] | Dire |\n", 0) == 0);
+		// A sections block: its heading and intro, then each entry under a
+		// heading a level below, linked; a block of two kinds keeps the kind line.
+		CHECK(md.find("## North\n\nCold.\n\n### [[beast:hare|Hare]]\n\n*Beast*\n\nA hare.\n\n") != std::string::npos);
+		CHECK(md.find("### [[beast:ram|Ram]]\n\n![Ram](/images/ram.png)\n\n*Beast*\n\nA ram.\n\nLore.\n\n#### Rewards\n\nA horn.\n\n```\n# not a heading\n```") != std::string::npos);
+		CHECK(md.find("### [[lord:king|King]]\n\n*Beast-lord*\n\nThe king.") != std::string::npos);
+		CHECK(md.find("### [[beast:hare") < md.find("### [[beast:ram"));
+		// A block of one kind has no kind line: its heading says what they are.
+		CHECK(md.find("## South\n\n### [[beast:wolf|Wolf]]\n\nA wolf.\n\n") != std::string::npos);
+	}
+
+	TEST_CASE("docs: a manual page embeds an index with a paragraph of only its link; an unlisted index is not listed")
+	{
+		const doc::Database db = Catalogue();
+		const std::string page = doc::PageMarkdown(*db.Find("page:beasts/bestiary"), db);
+		CHECK(page.rfind("# Bestiary\n\nIntro.\n\nEvery beast.\n\n## At a glance\n\n", 0) == 0);
+		CHECK(page.find("### [[beast:wolf|Wolf]]") != std::string::npos);
+		CHECK(page.find("After.") != std::string::npos);
+		// Not in a fenced block, not inside a sentence.
+		CHECK(page.find("```\n![[index:bestiary]]\n```") != std::string::npos);
+		CHECK(page.find("See ![[index:bestiary]] here.") != std::string::npos);
+		// Still a page of its own, but only the listed index is listed.
+		CHECK(db.FindIndex("index:bestiary") != nullptr);
+		const std::string home = doc::HomeMarkdown(db, { { "beasts", "Beasts", 0, "" } }, "Zoo", "");
+		CHECK(home.find("- [[index:beasts]]") != std::string::npos);
+		CHECK(home.find("- [[index:bestiary]]") == std::string::npos);
+	}
+
+	TEST_CASE("docs: an index's layout, intro, unlisting and a column's prefix round-trip through the vocabulary")
+	{
+		doc::Vocabulary v;
+		std::string error;
+		REQUIRE(doc::ReadVocabularyJson(CatalogueVocabulary, v, error));
+		doc::Vocabulary again;
+		REQUIRE(doc::ReadVocabularyJson(doc::WriteVocabularyJson(v), again, error));
+		REQUIRE(again.Indexes.size() == 2);
+		CHECK(!again.Indexes[0].Listed);
+		CHECK(again.Indexes[1].Listed);
+		REQUIRE(again.Indexes[0].Blocks.size() == 3);
+		CHECK(again.Indexes[0].Blocks[0].Columns[1].Prefix == "rank:");
+		CHECK(again.Indexes[0].Blocks[1].Layout == "sections");
+		CHECK(again.Indexes[0].Blocks[1].Intro == "Cold.");
+		CHECK(again.Indexes[0].Blocks[1].Sort == "order");
+	}
+
+	TEST_CASE("docs: headings move down a level count outside fenced blocks, to the sixth at most")
+	{
+		CHECK(doc::ShiftHeadings("# a\n## b\n```\n# c\n```\n###### d\nx#y\n#nospace\n", 2) == "### a\n#### b\n```\n# c\n```\n###### d\nx#y\n#nospace\n");
+		CHECK(doc::ShiftHeadings("# a", 0) == "# a");
+		CHECK(doc::ShiftHeadings("  ## indented\n~~~\n## in\n~~~", 1) == "  ### indented\n~~~\n## in\n~~~");
+	}
+
 } // namespace lantern_doc_model_tests

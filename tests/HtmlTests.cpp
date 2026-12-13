@@ -196,4 +196,24 @@ namespace lantern_html_tests {
 		CHECK(r.Markdown("> [!NOTE]- For modders\n> the key\n", "/docs/").Text.find("> [!NOTE]- For modders") != std::string::npos);
 	}
 
+
+	TEST_CASE("html: a heading followed by a lone picture opens a pictured section, to the next heading of its level")
+	{
+		const doc::Database db = Sample();
+		html::Renderer r(db);
+		r.BeginPage("home");
+		const std::string out = r.Page("# T\n\n![t](/t.png)\n\n## A\n\n![a](/a.png)\n\nText.\n\n### B\n\nMore.\n\n## C\n\n![c](/c.png) and words\n\n## D\n\n![d](/d.png)\n");
+		// The page's own picture under its title is not a section.
+		CHECK(out.find("<h1 id=\"t\">") < out.find("<section"));
+		CHECK(out.find("<section class=\"pictured\">\n<h2 id=\"a\">A</h2>\n") != std::string::npos);
+		// A deeper heading stays inside; the next of its level closes it.
+		CHECK(out.find("<h3 id=\"b\">B</h3>\n<p>More.</p>\n</section>\n<h2 id=\"c\">") != std::string::npos);
+		// A picture with words beside it is a paragraph, not the section's picture.
+		CHECK(out.find("<section class=\"pictured\">\n<h2 id=\"c\">") == std::string::npos);
+		// The last one is closed at the end.
+		CHECK(out.find("<section class=\"pictured\">\n<h2 id=\"d\">") != std::string::npos);
+		const bool closed = out.size() > 11 && out.compare(out.size() - 11, 11, "</section>\n") == 0;
+		CHECK(closed);
+	}
+
 } // namespace lantern_html_tests

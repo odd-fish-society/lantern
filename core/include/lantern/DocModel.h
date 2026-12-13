@@ -46,7 +46,7 @@ namespace lantern::doc {
 		std::string Image;
 		std::string Plugin;
 		std::string Section;     // a manual page's section id
-		int Order = 0;           // a manual page's place in its section
+		int Order = 0;           // its place: a manual page's in its section, any entry's in an index block sorted by "order"
 		std::string Project;     // set by Database::AddFile (not written per entry)
 	};
 
@@ -79,11 +79,13 @@ namespace lantern::doc {
 	// `link-short` (with the name after its last '.'), `link-signature` (with
 	// the signature, else the name), `name` (the display name), `type`,
 	// `default`, `value` (the default as written), `brief`, `chord`,
-	// `first-flag`.
+	// `first-flag`, `image` (the entry's picture), `flag-suffix` (the rest of
+	// the first flag that starts with `Prefix`: `rank:Greater` shows "Greater").
 	struct Column
 	{
 		std::string Header;
 		std::string Value;
+		std::string Prefix; // a `flag-suffix` column's flag prefix ("rank:")
 	};
 
 	// A table of an entry's children on its page ("Properties", "Values"):
@@ -151,26 +153,37 @@ namespace lantern::doc {
 		std::vector<std::string> Kinds;
 	};
 
-	// A block of an index page: a heading (or none), the entries it selects,
-	// sorted by display name and then by `Sort` ("name" or "first-flag"),
-	// as one table or one per name prefix (`Group` "prefix"); `SkipEmpty`
-	// leaves out a block with nothing to list.
+	// A block of an index page: a heading (or none) and an `Intro` under it,
+	// the entries it selects, sorted by display name and then by `Sort`
+	// ("name", "first-flag", or "order": the entries' own order), shown as
+	// `Layout` says - "table" (the default: one table, or one per name prefix
+	// with `Group` "prefix") or "sections" (each entry a section of its own:
+	// its name as a heading that links its page, its picture beside it, and
+	// what its page shows under the title; a catalogue). `SkipEmpty` leaves
+	// out a block with nothing to list.
 	struct IndexBlock
 	{
 		std::string Heading;
+		std::string Intro;   // Markdown under the heading
 		std::vector<Select> Selects;
 		std::vector<Column> Columns;
 		std::string Sort;
 		std::string Group;
+		std::string Layout;  // "table" (the default) or "sections" (a catalogue)
 		bool SkipEmpty = false;
 	};
 
+	// An index page. A manual page shows one in place with a paragraph of
+	// only `![[index:<name>]]`; one `Listed` false is left out of the lists
+	// of index pages (a sidebar's, a home page's) and is only reached that
+	// way or by a link.
 	struct IndexPage
 	{
 		std::string Id;    // `index:<name>`
 		std::string Title;
 		std::string Intro;
 		std::vector<IndexBlock> Blocks;
+		bool Listed = true; // false: only embedded or linked, not in the lists of index pages
 	};
 
 	// How a type is named on a page: exact names, then templates (`prefix`
@@ -410,10 +423,14 @@ namespace lantern::doc {
 	// The page's Markdown: the title, the kind and flags, the brief and body,
 	// then the entry's own table (its facts) and its children's tables, and
 	// the see-also links. `live` adds lines a running application knows (a
-	// cvar's current value), appended to the facts as given.
+	// cvar's current value), appended to the facts as given. A manual page's
+	// paragraph of only `![[index:<name>]]` is that index's intro and blocks.
 	std::string PageMarkdown(const Entry& e, const Database& db, std::string_view live = {});
 	// The Markdown of an index page; empty for an unknown id.
 	std::string IndexMarkdown(std::string_view id, const Database& db);
+	// Every Markdown heading in `md` (not in a fenced block) moved `by` levels
+	// down, to at most the sixth.
+	std::string ShiftHeadings(std::string_view md, int by);
 	// The home page: `title` as its heading, `intro`, then each section's
 	// pages, then the index pages - the default project's; in a database of
 	// several projects, then a list of the others (each with its version,

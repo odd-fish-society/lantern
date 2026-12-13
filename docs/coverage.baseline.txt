@@ -176,7 +176,6 @@ type:lantern::cpp::Result
 type:lantern::cpp::Warning
 type:lantern::doc::Comment
 type:lantern::doc::Entry
-type:lantern::doc::IndexPage
 type:lantern::doc::Kind
 type:lantern::doc::TypeNames::Template
 type:lantern::md::Block

@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -79,10 +80,14 @@ namespace lantern::html {
 		std::string Href(std::string_view id) const;
 
 		std::string Inlines(const std::vector<md::Inline>& inlines);
-		std::string Blocks(const std::vector<md::Block>& blocks, bool tight = false);
+		std::string Blocks(std::span<const md::Block> blocks, bool tight = false);
 		std::string Code(const md::Block& block);
 		// Parses `markdown` and renders its blocks; the parser's diagnostics
-		// are errors ("<page>:<line>: <message>").
+		// are errors ("<page>:<line>: <message>"). A heading below the first
+		// level whose next block is a paragraph of only a picture opens a
+		// `<section class="pictured">` (an entry of a catalogue, or any
+		// section an author gives a picture), closed before the next heading
+		// of its level or above: the site shows the picture beside it.
 		std::string Page(std::string_view markdown);
 
 		// A page written as Markdown (Markdown()).

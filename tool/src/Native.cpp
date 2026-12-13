@@ -964,9 +964,11 @@ namespace lantern::tool {
 			lua_createtable(L, (int)pages.size(), 0);
 			for (size_t i = 0; i < pages.size(); i++)
 			{
-				lua_createtable(L, 0, 2);
+				lua_createtable(L, 0, 3);
 				SetString(L, "id", pages[i].first);
 				SetString(L, "title", pages[i].second->Title);
+				lua_pushboolean(L, pages[i].second->Listed);
+				lua_setfield(L, -2, "listed");
 				lua_rawseti(L, -2, (int)i + 1);
 			}
 			return 1;

@@ -247,7 +247,7 @@ namespace lantern::html {
 		return out + "</code></pre>\n";
 	}
 
-	std::string Renderer::Blocks(const std::vector<md::Block>& blocks, bool tight)
+	std::string Renderer::Blocks(std::span<const md::Block> blocks, bool tight)
 	{
 		std::string out;
 		for (const md::Block& b : blocks)
@@ -335,7 +335,32 @@ namespace lantern::html {
 		const md::Document doc = md::Parse(markdown);
 		for (const md::Diagnostic& d : doc.Diagnostics)
 			m_Errors.push_back(m_CurrentPage + ":" + std::to_string(d.Line) + ": " + d.Message);
-		return Blocks(doc.Blocks);
+		const auto picture = [](const md::Block& b) {
+			return b.Kind == md::BlockKind::Paragraph && b.Inlines.size() == 1 && b.Inlines[0].Kind == md::InlineKind::Image;
+		};
+		std::string out;
+		std::vector<int> open; // the levels of the pictured sections open, innermost last
+		const std::vector<md::Block>& blocks = doc.Blocks;
+		for (size_t i = 0; i < blocks.size(); i++)
+		{
+			if (blocks[i].Kind == md::BlockKind::Heading)
+			{
+				while (!open.empty() && open.back() >= blocks[i].Level)
+				{
+					out += "</section>\n";
+					open.pop_back();
+				}
+				if (blocks[i].Level >= 2 && i + 1 < blocks.size() && picture(blocks[i + 1]))
+				{
+					out += "<section class=\"pictured\">\n";
+					open.push_back(blocks[i].Level);
+				}
+			}
+			out += Blocks(std::span(blocks).subspan(i, 1));
+		}
+		for (size_t n = open.size(); n > 0; n--)
+			out += "</section>\n";
+		return out;
 	}
 
 	std::string Renderer::LinkHref(std::string_view target, std::string_view base)
@@ -507,7 +532,7 @@ namespace lantern::html {
 		}
 		std::vector<std::pair<std::string, const doc::IndexPage*>> indexes;
 		for (const auto& entry : m_Db.IndexPages())
-			if (doc::SplitProject(entry.first).first == (own ? std::string_view() : std::string_view(m_Project)))
+			if (entry.second->Listed && doc::SplitProject(entry.first).first == (own ? std::string_view() : std::string_view(m_Project)))
 				indexes.push_back(entry);
 		if (!indexes.empty())
 			out += "    <h2>Reference</h2>\n";

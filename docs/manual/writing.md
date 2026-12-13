@@ -72,7 +72,13 @@ Raw HTML is text. A link's target is a path or an http(s), mailto or ftp url
 root (`![a map](/images/map.png)`, `[the full map](/images/map.png)`) is the
 project's file of that path: the site and the Markdown export carry it, and
 the link works from any page however deep. A table whose header cells are
-all empty (a table of names and values) is drawn without a header row. What the parser had to guess at - an
+all empty (a table of names and values) is drawn without a header row. A
+heading below the title whose next paragraph is only a picture makes a
+**pictured section**, up to the next heading of its level or above: the site
+shows the picture small beside it and its tables the column's width below
+(each entry of a catalogue is one; see [[page:vocabulary#index-pages]]). A
+paragraph of only `![[index:<name>]]` shows that index page in place. What
+the parser had to guess at - an
 unknown callout, a table whose rows disagree, an unclosed fence - is a
 finding of `lantern check`.
 

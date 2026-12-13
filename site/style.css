@@ -159,11 +159,20 @@ article h1 + p > img:only-child { float: right; max-width: 180px; max-height: 18
 article h1 + p:has(> img:only-child) { margin: 0; }
 article h1 + p > img:only-child.wide { float: none; display: block;
   max-width: 100%; max-height: 260px; margin: 0 0 14px; padding: 0; object-fit: cover; width: 100%; }
+/* A pictured section (a heading, then a paragraph of only a picture: a catalogue's entry): the picture beside it,
+   smaller than a page's own; its tables run the column's width below it. */
+section.pictured { clear: both; }
+section.pictured > :is(h2, h3, h4, h5, h6) + p > img:only-child { float: right; max-width: 120px; max-height: 120px;
+  margin: 0 0 10px 18px; border-radius: 6px; background: var(--panel-alt); padding: 6px; border: 1px solid var(--border); }
+section.pictured > :is(h2, h3, h4, h5, h6) + p:has(> img:only-child) { margin: 0; }
+section.pictured .table-wrap { clear: right; }
+section.pictured table { width: 100%; }
 td img { max-height: 36px; max-width: 72px; vertical-align: middle; }
 #results img { float: left; width: 30px; height: 30px; object-fit: contain; margin: 2px 8px 0 0; }
 #results li a::after { content: ""; display: block; clear: both; }
 .preview img { float: right; width: 52px; height: 52px; object-fit: contain; margin: 0 0 4px 10px; }
-@media (max-width: 760px) { article h1 + p > img:only-child { max-width: 110px; max-height: 110px; } }
+@media (max-width: 760px) { article h1 + p > img:only-child { max-width: 110px; max-height: 110px; }
+  section.pictured > :is(h2, h3, h4, h5, h6) + p > img:only-child { max-width: 84px; max-height: 84px; } }
 
 /* A link's preview. */
 .preview { position: absolute; z-index: 5; max-width: 380px; padding: 9px 12px; border-radius: 6px;

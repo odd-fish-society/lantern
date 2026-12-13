@@ -28,3 +28,10 @@ project:producer("notes", function(): any { // allow-any: the entries
 	return { { id = "note:shrine", kind = "note", name = "The shrine", brief = "What the mods define.", body = body .. "\n",
 		image = read:picture("trait", "x_blessed") } }
 })
+
+// A catalogue a manual page shows in place (docs/manual/catalogue.md has a
+// paragraph of only `![[index:shrine]]`): each entry a section of its own,
+// with its picture. Unlisted: it is not in the sidebar's reference.
+project:index({ id = "index:shrine", title = "The shrine's things", listed = false, blocks = {
+	{ heading = "Notes", intro = "What the project wrote.", layout = "sections", select = { { kind = "note" } } },
+} })

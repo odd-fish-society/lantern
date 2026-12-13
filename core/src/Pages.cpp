@@ -131,6 +131,13 @@ namespace lantern::doc {
 				return Cell(e.Flags.empty() ? std::string() : e.Flags.front());
 			if (v == "image")
 				return e.Image.empty() ? std::string() : "![](/" + e.Image + ")";
+			if (v == "flag-suffix")
+			{
+				for (const std::string& flag : e.Flags)
+					if (flag.size() > column.Prefix.size() && flag.compare(0, column.Prefix.size(), column.Prefix) == 0)
+						return Cell(flag.substr(column.Prefix.size()));
+				return {};
+			}
 			if (v == "chord")
 			{
 				const std::string chord = ChordLabel(e.Default, vocab);
@@ -257,154 +264,287 @@ namespace lantern::doc {
 		return kind->Label;
 	}
 
+	namespace {
+
+		// An entry's picture, as a paragraph of its own (`/` is the site's
+		// root, whatever the page's folder).
+		std::string Picture(const Entry& e, const Vocabulary& vocab)
+		{
+			return e.Image.empty() ? std::string() : "![" + md::DocLinkText(DisplayName(e, vocab)) + "](/" + e.Image + ")\n\n";
+		}
+
+		std::string IndexBody(const IndexPage& page, std::string_view project, const Database& db);
+
+		// A manual page's body with each paragraph of only `![[index:<name>]]`
+		// (outside a fenced block) replaced by that index's intro and blocks.
+		std::string EmbedIndexes(std::string_view body, const Database& db, std::string_view project)
+		{
+			std::string out;
+			std::string_view fence;
+			std::string_view previous;
+			size_t pos = 0;
+			while (pos < body.size())
+			{
+				const size_t end = body.find('\n', pos);
+				const std::string_view line = body.substr(pos, end == std::string_view::npos ? std::string_view::npos : end - pos);
+				pos = end == std::string_view::npos ? body.size() : end + 1;
+				const std::string_view t = TrimView(line);
+				if (fence.empty() && (t.substr(0, 3) == "```" || t.substr(0, 3) == "~~~"))
+					fence = t.substr(0, 3);
+				else if (!fence.empty() && t.substr(0, 3) == fence)
+					fence = {};
+				else if (fence.empty() && TrimView(previous).empty() && t.size() > 5 && t.substr(0, 3) == "![[" && t.substr(t.size() - 2) == "]]"
+					&& t.find("]]") == t.size() - 2)
+				{
+					const std::string_view next = pos < body.size() ? body.substr(pos, body.find('\n', pos) - pos) : std::string_view();
+					const std::string id(t.substr(3, t.size() - 5));
+					const std::string qualified = SplitProject(id).first.empty() && project != db.DefaultProject() ? Qualify(project, id) : id;
+					if (const IndexPage* page = TrimView(next).empty() ? db.FindIndex(qualified) : nullptr)
+					{
+						out += IndexBody(*page, project, db);
+						previous = {};
+						continue;
+					}
+				}
+				out += line;
+				if (end != std::string_view::npos)
+					out += '\n';
+				previous = line;
+			}
+			return out;
+		}
+
+		// What an entry's page shows under its title and picture: a manual
+		// page's body (its embedded indexes shown, when `embeds`); else the
+		// kind line (when `kindLine`), the brief and body, the facts, the
+		// children's tables and the see-also links.
+		std::string EntryContent(const Entry& e, const Database& db, std::string_view live, bool kindLine, bool embeds)
+		{
+			const Vocabulary& vocab = db.VocabularyOf(e);
+			const Kind* kind = vocab.FindKind(e.Kind);
+			if (kind && kind->Page)
+				return (embeds ? EmbedIndexes(e.Body, db, e.Project) : e.Body) + "\n";
+			std::string md;
+			// The kind line: the kind, the owner, the flags that change what a
+			// user may do with it.
+			std::string line = "*" + KindLabel(e, vocab) + "*";
+			if (kind)
+			{
+				const std::string owner = e.Name.substr(0, e.Name.rfind('.'));
+				for (const std::string& ownerKind : kind->Owners)
+					if (const Entry* o = db.Resolve(ownerKind + ":" + owner, e.Project))
+					{
+						line += " of [[" + md::DocLinkText(o->Id) + "]]";
+						break;
+					}
+			}
+			for (const Tag& tag : vocab.Tags)
+			{
+				if (!HasFlag(e, tag.Flag))
+					continue;
+				if (!tag.Kinds.empty() && std::find(tag.Kinds.begin(), tag.Kinds.end(), e.Kind) == tag.Kinds.end())
+					continue;
+				line += " · " + (tag.Text.empty() ? tag.Flag : tag.Text);
+			}
+			if (kindLine)
+				md += line + "\n\n";
+			if (!e.Deprecated.empty())
+				md += "> [!WARNING]\n> Deprecated: " + e.Deprecated + "\n\n";
+			if (!e.Signature.empty() && kind && kind->HasSignature)
+				md += md::CodeFence(e.Signature, kind->SignatureLanguage) + "\n\n";
+			// A body that opens with the brief carries it (a game's description,
+			// kept whole): the brief is not said twice.
+			if (!e.Brief.empty() && e.Body.compare(0, e.Brief.size(), e.Brief) != 0)
+				md += e.Brief + "\n\n";
+			else if (e.Brief.empty() && e.Body.empty())
+				md += "*No description yet.*\n\n";
+			if (!e.Body.empty())
+				md += e.Body + "\n\n";
+
+			// The entry's own facts.
+			std::vector<std::pair<std::string, std::string>> facts;
+			const std::vector<Fact> kindFacts = kind ? kind->Facts : DefaultFacts();
+			for (const Fact& f : kindFacts)
+			{
+				if (!f.Flag.empty() && !HasFlag(e, f.Flag))
+					continue;
+				// A fact shows when its field has a value (a chord and a script
+				// name always), even if the value reads as nothing.
+				std::string value;
+				bool present = true;
+				if (f.Value == "type")
+				{
+					present = !e.Type.empty();
+					value = Code(TypeLabel(e.Type, vocab));
+				}
+				else if (f.Value == "default")
+				{
+					present = !e.Default.empty();
+					value = Code(DefaultLabel(e.Default, vocab));
+				}
+				else if (f.Value == "range")
+				{
+					present = !e.Range.empty();
+					value = RangeLabel(e.Range, vocab);
+				}
+				else if (f.Value == "chord")
+					value = Code(ChordLabel(e.Default, vocab));
+				else if (f.Value == "first-flag")
+				{
+					present = !e.Flags.empty();
+					value = present ? Cell(e.Flags.front()) : std::string();
+				}
+				else if (f.Value == "script-name")
+					value = Code(StripSuffix(e.Name.substr(0, e.Name.rfind('.')), vocab.Types.StripSuffix) + "." + ShortName(e.Name));
+				else if (f.Value == "flag-suffix")
+				{
+					for (const std::string& flag : e.Flags)
+						if (flag.size() >= f.Prefix.size() && flag.compare(0, f.Prefix.size(), f.Prefix) == 0)
+							facts.push_back({ f.Label, flag.substr(f.Prefix.size()) });
+					continue;
+				}
+				else
+					present = false;
+				if (value.empty() && !f.Empty.empty())
+					value = f.Empty;
+				if (present || f.Always)
+					facts.push_back({ f.Label, value });
+			}
+			if (!facts.empty() || !live.empty())
+			{
+				md += "| | |\n|---|---|\n";
+				for (const auto& [k, v] : facts)
+					md += "| " + k + " | " + v + " |\n";
+				if (!live.empty())
+					md += std::string(live);
+				md += "\n";
+			}
+
+			// The children, each in the first of the kind's tables it fits.
+			if (kind && !kind->Sections.empty())
+			{
+				std::vector<std::vector<const Entry*>> groups(kind->Sections.size());
+				for (const Entry* c : db.Children(e))
+					for (size_t s = 0; s < kind->Sections.size(); s++)
+						if (Selected(*c, kind->Sections[s].Selects))
+						{
+							groups[s].push_back(c);
+							break;
+						}
+				for (size_t s = 0; s < kind->Sections.size(); s++)
+				{
+					if (groups[s].empty())
+						continue;
+					const ChildSection& section = kind->Sections[s];
+					md += "## " + section.Title + "\n\n" + Table(section.Columns);
+					for (const Entry* c : groups[s])
+						md += Row(section.Columns, *c, vocab);
+					md += "\n";
+				}
+			}
+			// An entry whose type is one of the project's (an enum) lists its values.
+			if (kind && !kind->TypeValuesKind.empty() && !e.Type.empty())
+				if (const Entry* t = db.Resolve(kind->TypeValuesKind + ":" + TypeLabel(e.Type, vocab), e.Project))
+				{
+					md += "## " + kind->TypeValuesTitle + "\n\n" + Table(kind->TypeValuesColumns);
+					for (const Entry* c : db.Children(*t))
+						md += Row(kind->TypeValuesColumns, *c, vocab);
+					md += "\n";
+				}
+			if (!e.SeeAlso.empty())
+			{
+				md += "## See also\n\n";
+				for (const std::string& see : e.SeeAlso)
+					md += "- [[" + md::DocLinkText(see) + "]]\n";
+				md += "\n";
+			}
+			return md;
+		}
+
+	} // namespace
+
 	std::string PageMarkdown(const Entry& e, const Database& db, std::string_view live)
 	{
 		const Vocabulary& vocab = db.VocabularyOf(e);
-		const Kind* kind = vocab.FindKind(e.Kind);
-		std::string md = "# " + DisplayName(e, vocab) + "\n\n";
-		// The picture: a paragraph of its own under the title (`/` is the
-		// site's root, whatever the page's folder).
-		if (!e.Image.empty())
-			md += "![" + md::DocLinkText(DisplayName(e, vocab)) + "](/" + e.Image + ")\n\n";
-		if (kind && kind->Page)
+		return "# " + DisplayName(e, vocab) + "\n\n" + Picture(e, vocab) + EntryContent(e, db, live, true, true);
+	}
+
+	namespace {
+
+		std::string IndexBody(const IndexPage& page, std::string_view project, const Database& db)
 		{
-			md += e.Body + "\n";
+			const Vocabulary& vocab = db.VocabularyOf(std::string(project));
+			std::string md;
+			if (!page.Intro.empty())
+				md += page.Intro + "\n\n";
+			for (const IndexBlock& block : page.Blocks)
+			{
+				std::vector<const Entry*> rows;
+				for (const Entry& e : db.All())
+					if (e.Project == project && Selected(e, block.Selects))
+						rows.push_back(&e);
+				std::stable_sort(rows.begin(), rows.end(), [&](const Entry* a, const Entry* b) { return DisplayName(*a, vocab) < DisplayName(*b, vocab); });
+				if (block.Sort == "name")
+					std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return a->Name < b->Name; });
+				else if (block.Sort == "first-flag")
+					std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) {
+						return (a->Flags.empty() ? std::string() : a->Flags.front()) < (b->Flags.empty() ? std::string() : b->Flags.front());
+					});
+				else if (block.Sort == "order")
+					std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return a->Order < b->Order; });
+				if (rows.empty() && block.SkipEmpty)
+					continue;
+				if (block.Layout == "sections")
+				{
+					// Each entry a section: under the block's heading a level
+					// below it. The kind line only where the block lists more
+					// than one kind (its heading says what one kind is).
+					if (!block.Heading.empty())
+						md += "## " + block.Heading + "\n\n";
+					if (!block.Intro.empty())
+						md += block.Intro + "\n\n";
+					const int level = block.Heading.empty() ? 2 : 3;
+					bool several = false;
+					for (const Select& sel : block.Selects)
+						several = several || sel.Kind.empty() || sel.Kind != block.Selects.front().Kind;
+					for (const Entry* e : rows)
+					{
+						const Vocabulary& own = db.VocabularyOf(*e);
+						md += std::string(level, '#') + " [[" + md::DocLinkText(e->Id) + "|" + md::DocLinkText(DisplayName(*e, own)) + "]]\n\n";
+						md += Picture(*e, own);
+						md += ShiftHeadings(EntryContent(*e, db, {}, several, false), level - 1) + "\n";
+					}
+					continue;
+				}
+				if (block.Group == "prefix")
+				{
+					std::string group = "\x01";
+					for (const Entry* e : rows)
+					{
+						const std::string prefix = e->Name.substr(0, e->Name.find('.'));
+						if (prefix != group)
+						{
+							group = prefix;
+							md += "\n## " + prefix + "\n\n" + Table(block.Columns);
+						}
+						md += Row(block.Columns, *e, vocab);
+					}
+					md += "\n";
+					continue;
+				}
+				if (!block.Heading.empty())
+					md += "## " + block.Heading + "\n\n";
+				if (!block.Intro.empty())
+					md += block.Intro + "\n\n";
+				md += Table(block.Columns);
+				for (const Entry* e : rows)
+					md += Row(block.Columns, *e, vocab);
+				md += "\n";
+			}
 			return md;
 		}
-		// The kind line: the kind, the owner, the flags that change what a
-		// user may do with it.
-		std::string line = "*" + KindLabel(e, vocab) + "*";
-		if (kind)
-		{
-			const std::string owner = e.Name.substr(0, e.Name.rfind('.'));
-			for (const std::string& ownerKind : kind->Owners)
-				if (const Entry* o = db.Resolve(ownerKind + ":" + owner, e.Project))
-				{
-					line += " of [[" + md::DocLinkText(o->Id) + "]]";
-					break;
-				}
-		}
-		for (const Tag& tag : vocab.Tags)
-		{
-			if (!HasFlag(e, tag.Flag))
-				continue;
-			if (!tag.Kinds.empty() && std::find(tag.Kinds.begin(), tag.Kinds.end(), e.Kind) == tag.Kinds.end())
-				continue;
-			line += " · " + (tag.Text.empty() ? tag.Flag : tag.Text);
-		}
-		md += line + "\n\n";
-		if (!e.Deprecated.empty())
-			md += "> [!WARNING]\n> Deprecated: " + e.Deprecated + "\n\n";
-		if (!e.Signature.empty() && kind && kind->HasSignature)
-			md += md::CodeFence(e.Signature, kind->SignatureLanguage) + "\n\n";
-		// A body that opens with the brief carries it (a game's description,
-		// kept whole): the brief is not said twice.
-		if (!e.Brief.empty() && e.Body.compare(0, e.Brief.size(), e.Brief) != 0)
-			md += e.Brief + "\n\n";
-		else if (e.Brief.empty() && e.Body.empty())
-			md += "*No description yet.*\n\n";
-		if (!e.Body.empty())
-			md += e.Body + "\n\n";
 
-		// The entry's own facts.
-		std::vector<std::pair<std::string, std::string>> facts;
-		const std::vector<Fact> kindFacts = kind ? kind->Facts : DefaultFacts();
-		for (const Fact& f : kindFacts)
-		{
-			if (!f.Flag.empty() && !HasFlag(e, f.Flag))
-				continue;
-			// A fact shows when its field has a value (a chord and a script
-			// name always), even if the value reads as nothing.
-			std::string value;
-			bool present = true;
-			if (f.Value == "type")
-			{
-				present = !e.Type.empty();
-				value = Code(TypeLabel(e.Type, vocab));
-			}
-			else if (f.Value == "default")
-			{
-				present = !e.Default.empty();
-				value = Code(DefaultLabel(e.Default, vocab));
-			}
-			else if (f.Value == "range")
-			{
-				present = !e.Range.empty();
-				value = RangeLabel(e.Range, vocab);
-			}
-			else if (f.Value == "chord")
-				value = Code(ChordLabel(e.Default, vocab));
-			else if (f.Value == "first-flag")
-			{
-				present = !e.Flags.empty();
-				value = present ? Cell(e.Flags.front()) : std::string();
-			}
-			else if (f.Value == "script-name")
-				value = Code(StripSuffix(e.Name.substr(0, e.Name.rfind('.')), vocab.Types.StripSuffix) + "." + ShortName(e.Name));
-			else if (f.Value == "flag-suffix")
-			{
-				for (const std::string& flag : e.Flags)
-					if (flag.size() >= f.Prefix.size() && flag.compare(0, f.Prefix.size(), f.Prefix) == 0)
-						facts.push_back({ f.Label, flag.substr(f.Prefix.size()) });
-				continue;
-			}
-			else
-				present = false;
-			if (value.empty() && !f.Empty.empty())
-				value = f.Empty;
-			if (present || f.Always)
-				facts.push_back({ f.Label, value });
-		}
-		if (!facts.empty() || !live.empty())
-		{
-			md += "| | |\n|---|---|\n";
-			for (const auto& [k, v] : facts)
-				md += "| " + k + " | " + v + " |\n";
-			if (!live.empty())
-				md += std::string(live);
-			md += "\n";
-		}
-
-		// The children, each in the first of the kind's tables it fits.
-		if (kind && !kind->Sections.empty())
-		{
-			std::vector<std::vector<const Entry*>> groups(kind->Sections.size());
-			for (const Entry* c : db.Children(e))
-				for (size_t s = 0; s < kind->Sections.size(); s++)
-					if (Selected(*c, kind->Sections[s].Selects))
-					{
-						groups[s].push_back(c);
-						break;
-					}
-			for (size_t s = 0; s < kind->Sections.size(); s++)
-			{
-				if (groups[s].empty())
-					continue;
-				const ChildSection& section = kind->Sections[s];
-				md += "## " + section.Title + "\n\n" + Table(section.Columns);
-				for (const Entry* c : groups[s])
-					md += Row(section.Columns, *c, vocab);
-				md += "\n";
-			}
-		}
-		// An entry whose type is one of the project's (an enum) lists its values.
-		if (kind && !kind->TypeValuesKind.empty() && !e.Type.empty())
-			if (const Entry* t = db.Resolve(kind->TypeValuesKind + ":" + TypeLabel(e.Type, vocab), e.Project))
-			{
-				md += "## " + kind->TypeValuesTitle + "\n\n" + Table(kind->TypeValuesColumns);
-				for (const Entry* c : db.Children(*t))
-					md += Row(kind->TypeValuesColumns, *c, vocab);
-				md += "\n";
-			}
-		if (!e.SeeAlso.empty())
-		{
-			md += "## See also\n\n";
-			for (const std::string& see : e.SeeAlso)
-				md += "- [[" + md::DocLinkText(see) + "]]\n";
-			md += "\n";
-		}
-		return md;
-	}
+	} // namespace
 
 	std::string IndexMarkdown(std::string_view id, const Database& db)
 	{
@@ -412,49 +552,45 @@ namespace lantern::doc {
 		if (!page)
 			return {};
 		const std::string project(SplitProject(id).first.empty() ? db.DefaultProject() : std::string(SplitProject(id).first));
-		const Vocabulary& vocab = db.VocabularyOf(project);
-		std::string md = "# " + page->Title + "\n\n";
-		if (!page->Intro.empty())
-			md += page->Intro + "\n\n";
-		for (const IndexBlock& block : page->Blocks)
+		return "# " + page->Title + "\n\n" + IndexBody(*page, project, db);
+	}
+
+	std::string ShiftHeadings(std::string_view md, int by)
+	{
+		if (by <= 0)
+			return std::string(md);
+		std::string out;
+		out.reserve(md.size() + 64);
+		std::string_view fence;
+		size_t pos = 0;
+		while (pos < md.size())
 		{
-			std::vector<const Entry*> rows;
-			for (const Entry& e : db.All())
-				if (e.Project == project && Selected(e, block.Selects))
-					rows.push_back(&e);
-			std::stable_sort(rows.begin(), rows.end(), [&](const Entry* a, const Entry* b) { return DisplayName(*a, vocab) < DisplayName(*b, vocab); });
-			if (block.Sort == "name")
-				std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) { return a->Name < b->Name; });
-			else if (block.Sort == "first-flag")
-				std::stable_sort(rows.begin(), rows.end(), [](const Entry* a, const Entry* b) {
-					return (a->Flags.empty() ? std::string() : a->Flags.front()) < (b->Flags.empty() ? std::string() : b->Flags.front());
-				});
-			if (rows.empty() && block.SkipEmpty)
-				continue;
-			if (block.Group == "prefix")
+			const size_t end = md.find('\n', pos);
+			std::string_view line = md.substr(pos, end == std::string_view::npos ? std::string_view::npos : end - pos);
+			pos = end == std::string_view::npos ? md.size() : end + 1;
+			size_t indent = 0;
+			while (indent < line.size() && indent < 3 && line[indent] == ' ')
+				indent++;
+			const std::string_view t = line.substr(indent);
+			size_t hashes = 0;
+			while (hashes < t.size() && t[hashes] == '#')
+				hashes++;
+			if (fence.empty() && (t.substr(0, 3) == "```" || t.substr(0, 3) == "~~~"))
+				fence = t.substr(0, 3);
+			else if (!fence.empty() && t.substr(0, 3) == fence)
+				fence = {};
+			else if (fence.empty() && hashes >= 1 && hashes <= 6 && (hashes == t.size() || t[hashes] == ' ' || t[hashes] == '\t'))
 			{
-				std::string group = "\x01";
-				for (const Entry* e : rows)
-				{
-					const std::string prefix = e->Name.substr(0, e->Name.find('.'));
-					if (prefix != group)
-					{
-						group = prefix;
-						md += "\n## " + prefix + "\n\n" + Table(block.Columns);
-					}
-					md += Row(block.Columns, *e, vocab);
-				}
-				md += "\n";
+				out += std::string(line.substr(0, indent)) + std::string(std::min<size_t>(hashes + by, 6), '#') + std::string(t.substr(hashes));
+				if (end != std::string_view::npos)
+					out += '\n';
 				continue;
 			}
-			if (!block.Heading.empty())
-				md += "## " + block.Heading + "\n\n";
-			md += Table(block.Columns);
-			for (const Entry* e : rows)
-				md += Row(block.Columns, *e, vocab);
-			md += "\n";
+			out += line;
+			if (end != std::string_view::npos)
+				out += '\n';
 		}
-		return md;
+		return out;
 	}
 
 	namespace {
@@ -474,7 +610,7 @@ namespace lantern::doc {
 			}
 			std::vector<std::string> indexes;
 			for (const auto& [id, page] : db.IndexPages())
-				if (SplitProject(id).first == (project == db.DefaultProject() ? std::string_view() : project))
+				if (page->Listed && SplitProject(id).first == (project == db.DefaultProject() ? std::string_view() : project))
 					indexes.push_back(id);
 			if (!indexes.empty())
 			{

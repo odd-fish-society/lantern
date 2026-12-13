@@ -68,7 +68,7 @@ namespace lantern::doc {
 		std::vector<Column> Columns(const Value& v, const char* key = "columns")
 		{
 			std::vector<Column> out;
-			Each(v, key, [&](const Value& c) { out.push_back({ Str(c, "header"), Str(c, "value") }); });
+			Each(v, key, [&](const Value& c) { out.push_back({ Str(c, "header"), Str(c, "value"), Str(c, "prefix") }); });
 			return out;
 		}
 
@@ -147,9 +147,13 @@ namespace lantern::doc {
 				page.Id = Str(p, "id");
 				page.Title = Str(p, "title", page.Id);
 				page.Intro = Str(p, "intro");
+				if (const auto listed = p.FindMember("listed"); listed != p.MemberEnd() && listed->value.IsBool())
+					page.Listed = listed->value.GetBool();
 				Each(p, "blocks", [&](const Value& b) {
 					IndexBlock block;
 					block.Heading = Str(b, "heading");
+					block.Intro = Str(b, "intro");
+					block.Layout = Str(b, "layout");
 					block.Selects = Selects(b);
 					block.Columns = Columns(b);
 					block.Sort = Str(b, "sort");
@@ -241,6 +245,7 @@ namespace lantern::doc {
 				w.StartObject();
 				Key(w, "header", c.Header);
 				Key(w, "value", c.Value);
+				KeyIf(w, "prefix", c.Prefix);
 				w.EndObject();
 			}
 			w.EndArray();
@@ -450,12 +455,19 @@ namespace lantern::doc {
 				Key(w, "id", p.Id);
 				Key(w, "title", p.Title);
 				KeyIf(w, "intro", p.Intro);
+				if (!p.Listed)
+				{
+					w.Key("listed");
+					w.Bool(false);
+				}
 				w.Key("blocks");
 				w.StartArray();
 				for (const IndexBlock& b : p.Blocks)
 				{
 					w.StartObject();
 					KeyIf(w, "heading", b.Heading);
+					KeyIf(w, "intro", b.Intro);
+					KeyIf(w, "layout", b.Layout);
 					WriteSelects(w, b.Selects);
 					WriteColumns(w, b.Columns);
 					KeyIf(w, "sort", b.Sort);
